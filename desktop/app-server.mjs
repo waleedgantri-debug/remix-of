@@ -60,7 +60,13 @@ export async function startAppServer({ appDir, dataDir, port, log = console }) {
     const url = new URL(request.url);
     const p = url.pathname;
     // The desktop app never installs the web service worker; the app is already local.
-    if (p === "/sw.js" || /^\/workbox-[\w-]+\.js$/.test(p)) return new Response("", { status: 404 });
+    if (p === "/sw.js") {
+      // An empty worker: the app and its data are already on this computer, so nothing is cached.
+      return new Response("self.addEventListener('install', () => self.skipWaiting());\nself.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));\n", {
+        status: 200,
+        headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache" },
+      });
+    }
     if (p.startsWith("/__mirror/")) {
       const file = staticFile(mirror, p.slice("/__mirror".length));
       return file ? fileResponse(file, true) : new Response("Not found", { status: 404 });

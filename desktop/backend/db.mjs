@@ -8,6 +8,17 @@ import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
 
 const ROLES = new Set(["anon", "authenticated", "service_role"]);
 
+// Request filters arrive as text (e.g. active=eq.true); let Postgres parse them like the hosted API does.
+const BOOL_OID = 16;
+const SERIALIZERS = {
+  [BOOL_OID]: (v) => (typeof v === "boolean" ? (v ? "t" : "f") : String(v)),
+};
+
+/** Opens the on-disk database with the extensions the schema uses. */
+export function openPglite(dataDir, extra = {}) {
+  return PGlite.create({ dataDir, extensions: { pg_trgm, uuid_ossp, pgcrypto }, serializers: SERIALIZERS, ...extra });
+}
+
 export class LocalDatabase {
   constructor(pg) {
     this.pg = pg;
@@ -18,7 +29,7 @@ export class LocalDatabase {
 
   static async open({ dataDir, schemaDir, log = console }) {
     fs.mkdirSync(dataDir, { recursive: true });
-    const pg = await PGlite.create({ dataDir, extensions: { pg_trgm, uuid_ossp, pgcrypto } });
+    const pg = await openPglite(dataDir);
     const db = new LocalDatabase(pg);
     await db.migrate(schemaDir, log);
     await db.loadMetadata();

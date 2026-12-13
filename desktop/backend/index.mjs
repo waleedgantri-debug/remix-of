@@ -1,8 +1,7 @@
 // Local backend for the desktop app: database, sign-in, files and live updates on this computer only.
 import fs from "node:fs";
 import path from "node:path";
-import { PGlite } from "@electric-sql/pglite";
-import { LocalDatabase } from "./db.mjs";
+import { LocalDatabase, openPglite } from "./db.mjs";
 import { handleRest } from "./rest.mjs";
 import { LocalAuth } from "./auth.mjs";
 import { LocalStorage } from "./storage.mjs";
@@ -71,7 +70,7 @@ async function openWithRecovery({ dataDir, schemaDir, backups, log }) {
     if (hadData) {
       // Keep a copy before schema updates from a newer app version are applied.
       const pending = fs.readdirSync(schemaDir).filter((f) => f.endsWith(".sql"));
-      const probe = await PGlite.create({ dataDir: pgDir });
+      const probe = await openPglite(pgDir);
       let applied = [];
       try {
         applied = (await probe.query("SELECT name FROM _desktop.migrations")).rows.map((r) => r.name);
@@ -88,7 +87,7 @@ async function openWithRecovery({ dataDir, schemaDir, backups, log }) {
     log.error?.("[db] could not open database, restoring the latest backup", error);
     fs.renameSync(pgDir, `${pgDir}-damaged-${stamp()}`);
     const blob = new Blob([fs.readFileSync(latest)]);
-    const restored = await PGlite.create({ dataDir: pgDir, loadDataDir: blob });
+    const restored = await openPglite(pgDir, { loadDataDir: blob });
     await restored.close();
     return LocalDatabase.open({ dataDir: pgDir, schemaDir, log });
   }
