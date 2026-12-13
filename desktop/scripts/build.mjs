@@ -33,6 +33,8 @@ const env = {
   VITE_SUPABASE_URL: ORIGIN,
   VITE_SUPABASE_PUBLISHABLE_KEY: ANON_KEY,
   VITE_SUPABASE_PROJECT_ID: "desktop-local",
+  // Same build layout (dist/client + dist/server) on GitHub as in the Lovable sandbox.
+  LOVABLE_SANDBOX: "1",
   SUPABASE_URL: ORIGIN,
   SUPABASE_PUBLISHABLE_KEY: ANON_KEY,
 };
