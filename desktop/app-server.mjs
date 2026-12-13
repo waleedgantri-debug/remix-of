@@ -116,6 +116,8 @@ export async function startAppServer({ appDir, dataDir, port, log = console }) {
       if (response.body && req.method !== "HEAD") await pipeline(Readable.fromWeb(response.body), res);
       else res.end();
     } catch (error) {
+      // The window navigated away before the page finished downloading; nothing to report.
+      if (error?.code === "ERR_STREAM_PREMATURE_CLOSE") return;
       log.error?.("[server]", error);
       if (!res.headersSent) res.writeHead(500, { "content-type": "text/plain; charset=utf-8" });
       res.end("خطأ داخلي");

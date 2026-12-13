@@ -5,7 +5,7 @@ set -u
 WORK="${DESKTOP_WORK:-/tmp/mutaaliq-desktop-check}"
 STAGE="$WORK/stage"
 mkdir -p "$WORK"
-if [ "${1:-}" != "--skip-build" ]; then
+if [ "${1:-}" != "--skip-build" ] || [ ! -f "$STAGE/dist/server/index.mjs" ]; then
   DESKTOP_STAGE="$STAGE" node desktop/scripts/build.mjs > "$WORK/build.log" 2>&1 || { tail -30 "$WORK/build.log"; exit 1; }
 else
   cp -r desktop/backend desktop/app-server.mjs desktop/schema desktop/main.cjs "$STAGE/"

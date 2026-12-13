@@ -1,4 +1,5 @@
 // Local file storage compatible with the app's storage client; files live on disk, records in storage.objects.
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { ApiError, json, signJwt, verifyJwt } from "./util.mjs";
@@ -67,7 +68,7 @@ export class LocalStorage {
       return await this.route(request, url, route, claims);
     } catch (error) {
       if (error instanceof ApiError) return json(error.status, { statusCode: String(error.status), error: error.code, message: error.message });
-      const status = error?.code === "42501" ? 403 : 400;
+      const status = error?.code === "42501" ? 403 : error?.code === "23505" ? 409 : 400;
       return json(status, { statusCode: String(status), error: status === 403 ? "Unauthorized" : "Error", message: error?.message ?? String(error) });
     }
   }
@@ -149,14 +150,19 @@ export class LocalStorage {
         const upsert = method === "PUT" || request.headers.get("x-upsert") === "true";
         const { bytes, mimetype, cacheControl } = await this.readBody(request);
         const metadata = { size: bytes.length, mimetype, cacheControl: cacheControl ?? "3600", lastModified: new Date().toISOString() };
-        const row = await this.db.asRole(claims, async (tx) => {
-          const existing = await tx.query("SELECT id FROM storage.objects WHERE bucket_id = $1 AND name = $2", [bucket, name]);
-          if (existing.rows.length && !upsert) throw new ApiError(409, "Duplicate", "The resource already exists");
-          if (existing.rows.length) {
-            return (await tx.query("UPDATE storage.objects SET metadata = $3::jsonb, updated_at = now() WHERE bucket_id = $1 AND name = $2 RETURNING id", [bucket, name, JSON.stringify(metadata)])).rows[0];
+        // No RETURNING: like the hosted storage, writing a file needs only the insert/update rules.
+        const id = crypto.randomUUID();
+        const existing = (await this.db.pg.query("SELECT id FROM storage.objects WHERE bucket_id = $1 AND name = $2", [bucket, name])).rows[0];
+        if (existing && !upsert) throw new ApiError(409, "Duplicate", "The resource already exists");
+        await this.db.asRole(claims, async (tx) => {
+          if (existing) {
+            const res = await tx.query("UPDATE storage.objects SET metadata = $3::jsonb, updated_at = now() WHERE bucket_id = $1 AND name = $2", [bucket, name, JSON.stringify(metadata)]);
+            if (!res.affectedRows) throw Object.assign(new Error("new row violates row-level security policy for table \"objects\""), { code: "42501" });
+          } else {
+            await tx.query("INSERT INTO storage.objects (id, bucket_id, name, owner, metadata) VALUES ($1, $2, $3, $4, $5::jsonb)", [id, bucket, name, claims.sub ?? null, JSON.stringify(metadata)]);
           }
-          return (await tx.query("INSERT INTO storage.objects (bucket_id, name, owner, metadata) VALUES ($1, $2, $3, $4::jsonb) RETURNING id", [bucket, name, claims.sub ?? null, JSON.stringify(metadata)])).rows[0];
         });
+        const row = { id };
         const file = this.filePath(bucket, name);
         fs.mkdirSync(path.dirname(file), { recursive: true });
         const tmp = `${file}.tmp-${process.pid}`;

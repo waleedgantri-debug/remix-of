@@ -39,10 +39,12 @@ async def main():
             await page.goto(BASE + "/settings/invoice", wait_until="domcontentloaded")
             logo = Path(os.environ.get("LOGO", "public/icon-192.png")).resolve()
             await page.locator('input[type="file"]').first.set_input_files(str(logo))
-            await expect(page.get_by_text(re.compile("تم رفع|تم تحديث الشعار|تم الحفظ|تم"))).to_be_visible()
+            await expect(page.get_by_text("OK", exact=True).first).to_be_visible()
             print("check 2 ok: logo uploaded")
-            await page.get_by_role("button", name=re.compile("^(حفظ|Enregistrer)$")).last.click()
-            await expect(page.get_by_text(re.compile("تم الحفظ|تم حفظ"))).to_be_visible()
+            await page.get_by_role("button", name="حفظ", exact=True).last.click()
+            await expect(page.get_by_text("OK", exact=True).first).to_be_visible()
+            logo_src = await page.locator('img[alt="شعار المتألق الأولى"]').last.get_attribute("src")
+            print("logo now served from:", logo_src)
             print("check 3 ok: settings saved")
             # Backups and Excel.
             await page.goto(BASE + "/settings/backup", wait_until="domcontentloaded")
@@ -60,6 +62,7 @@ async def main():
             print("failed requests:", bad[:15])
             print("external requests:", sorted(set(external))[:10])
         except Exception:
+            print("failed requests:", bad[:15])
             print("URL:", page.url)
             print(await page.locator("body").aria_snapshot())
             await page.screenshot(path=str(SHOTS / "failure-admin.png"))

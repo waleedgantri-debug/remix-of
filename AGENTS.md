@@ -11,3 +11,11 @@
 - Cashier invoice numbers use a locked transactional counter, not reservations or sequences, so failed transactions do not consume numbers; the insert trigger maintains the counter while preserving import/restore numbers, and the legacy reservation RPC allows only a read-only preview.
 - Offline app-shell caching uses the guarded `src/lib/pwa.ts` wrapper and generated `/sw.js`; never register it in development or Lovable preview contexts.
 - Operational resets persist `business_settings.invoice_reset_at`; clear old local invoices/queue/drafts/pools/confirmation requests once per generation and reject pre-reset inserts in the database to prevent stale invoices returning.
+
+## Windows desktop app (`desktop/`)
+- The desktop app runs the same web build unchanged; only `desktop/scripts/build.mjs` points it at the local backend and mirrors outside resources (fonts, logo assets) so screens and flows stay identical to the web system.
+- The local backend (`desktop/backend`) speaks the same REST/auth/storage/realtime protocols as Lovable Cloud on 127.0.0.1:47821, backed by on-disk Postgres (PGlite), so app code needs no desktop branches.
+- `desktop/schema/02-public.sql` is generated from the cloud catalog by `desktop/scripts/extract-schema.py`; regenerate it after every database migration and add new desktop-only SQL as a new numbered file, because applied files never re-run on installed copies.
+- The port 47821 and productName "Mutaaliq POS" must never change: browser storage and the data folder are tied to them.
+- Local data is never deleted by the app: automatic compressed snapshots go to the data folder's `backups/`, and a damaged database is set aside and restored from the newest snapshot.
+- Verify desktop changes with `bash desktop/scripts/check-local.sh`; the installer is built by `.github/workflows/desktop-windows.yml` on Windows.

@@ -84,6 +84,7 @@ export function pgError(error, role) {
   };
   let status = 400;
   if (code === "23505" || code === "23503") status = 409;
+  else if (code === "42501" && /row-level security/.test(body.message)) status = role === "anon" ? 401 : 403;
   else if (code === "42501") status = role === "anon" ? 401 : 403;
   else if (code === "42883" || code === "42P01" || code === "PGRST202") status = 404;
   else if (code === "PGRST116") status = 406;
