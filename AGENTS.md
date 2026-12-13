@@ -19,3 +19,5 @@
 - The port 47821 and productName "Mutaaliq POS" must never change: browser storage and the data folder are tied to them.
 - Local data is never deleted by the app: automatic compressed snapshots go to the data folder's `backups/`, and a damaged database is set aside and restored from the newest snapshot.
 - Verify desktop changes with `bash desktop/scripts/check-local.sh`; the installer is built by `.github/workflows/desktop-windows.yml` on Windows.
+- Desktop licensing (7-day trial, master activation code stored only as a SHA-256 hash, logo step) lives in `desktop/license.mjs` + `desktop/onboarding.mjs` and is enforced by `app-server.mjs` before any page or data request, so the web app code stays unchanged.
+- The desktop app-server injects a script forcing `navigator.onLine = true` into every page, because the database is local and the web code's connection waits must never block saving offline.

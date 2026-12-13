@@ -45,7 +45,7 @@ if (!process.env.SKIP_WEB_BUILD) {
 fs.rmSync(stage, { recursive: true, force: true });
 fs.mkdirSync(stage, { recursive: true });
 fs.cpSync(path.join(root, "dist"), path.join(stage, "dist"), { recursive: true });
-for (const item of ["main.cjs", "app-server.mjs", "package.json", "backend", "schema", "mirror"]) {
+for (const item of ["main.cjs", "app-server.mjs", "license.mjs", "onboarding.mjs", "package.json", "backend", "schema", "mirror"]) {
   fs.cpSync(path.join(desktop, item), path.join(stage, item), { recursive: true });
 }
 fs.mkdirSync(path.join(stage, "build"), { recursive: true });
@@ -74,6 +74,13 @@ for (const file of walk(path.join(stage, "dist"))) {
       text = text.split(from).join(to);
       changed = true;
     }
+  }
+  // Any Google Fonts stylesheet link, however the bundler escaped it.
+  const fontLinks = text.match(/https:\/\/fonts\.googleapis\.com\/css2\?[^"'`\s)]*/g);
+  if (fontLinks) {
+    counts.set(replacements[0][0], counts.get(replacements[0][0]) + fontLinks.length);
+    text = text.replace(/https:\/\/fonts\.googleapis\.com\/css2\?[^"'`\s)]*/g, "/__mirror/fonts/fonts.css");
+    changed = true;
   }
   if (changed) fs.writeFileSync(file, text);
 }
