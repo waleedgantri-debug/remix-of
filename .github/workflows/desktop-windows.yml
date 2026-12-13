@@ -35,15 +35,12 @@ jobs:
       - name: Create the Windows installer (.exe)
         run: npx --yes electron-builder@26.18.0 --win nsis --x64 --projectDir "${{ runner.temp }}\stage" --publish never
 
-      - name: Upload installer
-        uses: actions/upload-artifact@v4
-        with:
-          name: Mutaaliq-POS-Windows
-          path: ${{ runner.temp }}\stage\release\*.exe
-          if-no-files-found: error
-
       - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/desktop-v')
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/desktop-v') && github.ref_name || format('desktop-build-{0}-{1}', github.run_number, github.run_attempt) }}
+          target_commitish: ${{ github.sha }}
+          name: Mutaaliq POS Windows — build ${{ github.run_number }}
+          body: Windows offline installer with a fully local database. Download the .exe below.
           files: ${{ runner.temp }}\stage\release\*.exe
+          fail_on_unmatched_files: true
