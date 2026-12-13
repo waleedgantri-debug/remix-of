@@ -1,0 +1,34 @@
+{
+  "name": "mutaaliq-desktop",
+  "productName": "Mutaaliq POS",
+  "version": "1.0.0",
+  "description": "المتألق الأولى لغسيل السجاد — نسخة سطح المكتب",
+  "author": "Mutaaliq",
+  "main": "main.cjs",
+  "private": true,
+  "dependencies": {
+    "@electric-sql/pglite": "0.3.16",
+    "ws": "8.23.2"
+  },
+  "build": {
+    "appId": "ly.mutaaliq.pos",
+    "productName": "Mutaaliq POS",
+    "asar": false,
+    "directories": { "output": "release" },
+    "files": ["**/*", "!release/**"],
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "icon": "build/icon.png",
+      "artifactName": "Mutaaliq-POS-Setup-${version}.exe"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "المتألق الأولى",
+      "deleteAppDataOnUninstall": false
+    }
+  }
+}
