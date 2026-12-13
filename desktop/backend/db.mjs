@@ -27,9 +27,10 @@ export class LocalDatabase {
     this.functions = new Map();
   }
 
-  static async open({ dataDir, schemaDir, log = console }) {
+  static async open({ dataDir, schemaDir, log = console, onOpen }) {
     fs.mkdirSync(dataDir, { recursive: true });
     const pg = await openPglite(dataDir);
+    onOpen?.(pg);
     const db = new LocalDatabase(pg);
     await db.migrate(schemaDir, log);
     await db.loadMetadata();

@@ -63,14 +63,31 @@ class Backups {
   }
 }
 
+async function setAside(from, to) {
+  for (let i = 0; i < 20; i++) {
+    try {
+      fs.renameSync(from, to);
+      return;
+    } catch (error) {
+      if (!["EPERM", "EBUSY", "EACCES"].includes(error?.code)) throw error;
+      await new Promise((r) => setTimeout(r, 250));
+    }
+  }
+  // Still locked (antivirus/indexer): keep a full copy, then clear the original.
+  fs.cpSync(from, to, { recursive: true });
+  fs.rmSync(from, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+}
+
 async function openWithRecovery({ dataDir, schemaDir, backups, log }) {
   const pgDir = path.join(dataDir, "pgdata");
   const hadData = fs.existsSync(path.join(pgDir, "PG_VERSION"));
+  const opened = [];
   try {
     if (hadData) {
       // Keep a copy before schema updates from a newer app version are applied.
       const pending = fs.readdirSync(schemaDir).filter((f) => f.endsWith(".sql"));
       const probe = await openPglite(pgDir);
+      opened.push(probe);
       let applied = [];
       try {
         applied = (await probe.query("SELECT name FROM _desktop.migrations")).rows.map((r) => r.name);
@@ -80,12 +97,14 @@ async function openWithRecovery({ dataDir, schemaDir, backups, log }) {
       if (pending.some((f) => !applied.includes(f))) await backups.write(probe, "before-update");
       await probe.close();
     }
-    return await LocalDatabase.open({ dataDir: pgDir, schemaDir, log });
+    return await LocalDatabase.open({ dataDir: pgDir, schemaDir, log, onOpen: (pg) => opened.push(pg) });
   } catch (error) {
+    // Windows keeps files locked while a handle is open, so close everything before moving the folder.
+    for (const pg of opened) await pg.close().catch(() => {});
     const latest = backups.latest();
     if (!hadData || !latest) throw error;
     log.error?.("[db] could not open database, restoring the latest backup", error);
-    fs.renameSync(pgDir, `${pgDir}-damaged-${stamp()}`);
+    await setAside(pgDir, `${pgDir}-damaged-${stamp()}`);
     const blob = new Blob([fs.readFileSync(latest)]);
     const restored = await openPglite(pgDir, { loadDataDir: blob });
     await restored.close();
