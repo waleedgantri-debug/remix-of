@@ -493,8 +493,9 @@ async function handleRpc(db, tx, request, url, name) {
   if (fn.args.length === 1 && !given.includes(fn.args[0].name) && ["json", "jsonb"].includes(fn.args[0].type)) {
     call = `public.${ident(name)}(${params.add(JSON.stringify(args))}::${fn.args[0].type})`;
   } else {
-    const p = params.add(JSON.stringify(args));
-    const parts = fn.args.filter((a) => given.includes(a.name)).map((a) => `${ident(a.name)} => ${argExpression(a, p)}`);
+    const used = fn.args.filter((a) => given.includes(a.name));
+    const p = used.length ? params.add(JSON.stringify(args)) : "";
+    const parts = used.map((a) => `${ident(a.name)} => ${argExpression(a, p)}`);
     call = `public.${ident(name)}(${parts.join(", ")})`;
   }
   let sql;

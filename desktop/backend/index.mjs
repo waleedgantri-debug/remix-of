@@ -1,7 +1,6 @@
 // Local backend for the desktop app: database, sign-in, files and live updates on this computer only.
 import fs from "node:fs";
 import path from "node:path";
-import crypto from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
 import { LocalDatabase } from "./db.mjs";
 import { handleRest } from "./rest.mjs";
@@ -224,4 +223,3 @@ export async function startBackend({ dataDir, schemaDir, publicUrl, log = consol
   };
 }
 
-export const _internal = { crypto };

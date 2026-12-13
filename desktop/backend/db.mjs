@@ -58,7 +58,7 @@ export class LocalDatabase {
     const cols = await this.pg.query(`
       SELECT c.relname AS table_name,
         array_agg(a.attname ORDER BY a.attnum) AS columns,
-        (SELECT array_agg(a2.attname ORDER BY k.ord) FROM pg_index i, unnest(i.indkey) WITH ORDINALITY k(attnum, ord)
+        (SELECT array_agg(a2.attname ORDER BY k.ord) FROM pg_index i CROSS JOIN LATERAL unnest(i.indkey::int2[]) WITH ORDINALITY k(attnum, ord)
            JOIN pg_attribute a2 ON a2.attrelid = i.indrelid AND a2.attnum = k.attnum
            WHERE i.indrelid = c.oid AND i.indisprimary) AS pk
       FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
