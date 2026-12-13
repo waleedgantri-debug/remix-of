@@ -33,7 +33,7 @@ jobs:
           DESKTOP_STAGE: ${{ runner.temp }}\stage
 
       - name: Create the Windows installer (.exe)
-        run: npx --yes electron-builder@26.18.0 --win nsis --x64 --projectDir "${{ runner.temp }}\stage" --publish never -c.electronVersion=45.7.0
+        run: npx --yes electron-builder@26.18.0 --win nsis --x64 --projectDir "${{ runner.temp }}\stage" --publish never
 
       - name: Upload installer
         uses: actions/upload-artifact@v4

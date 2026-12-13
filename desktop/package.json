@@ -13,6 +13,7 @@
   "build": {
     "appId": "ly.mutaaliq.pos",
     "productName": "Mutaaliq POS",
+    "electronVersion": "45.7.0",
     "asar": false,
     "directories": { "output": "release" },
     "files": ["**/*", "!release/**"],
