@@ -166,6 +166,10 @@ function collectQuery(searchParams) {
   };
   scope("");
   for (const [key, value] of searchParams) {
+    if (key === "not.or" || key === "not.and") {
+      scope("").filters.push({ logic: key, value });
+      continue;
+    }
     let base = key;
     let prefix = "";
     const lastDot = key.lastIndexOf(".");
@@ -276,12 +280,8 @@ class QueryBuilder {
           const offset = scopeInfo?.offset != null ? ` OFFSET ${Number(scopeInfo.offset)}` : "";
           cols.push(`coalesce((SELECT json_agg(_e) FROM (SELECT ${list} FROM ${from}${where}${order}${limit}${offset}) _e), '[]'::json) AS ${ident(item.alias)}`);
         }
-        const hasFilters = Boolean(scopeInfo?.filters.length) || innerWhere.length > 0;
-        if (item.inner || (rel.kind === "one" && hasFilters && item.inner)) {
-          whereOut.push(`EXISTS (SELECT 1 FROM ${from}${where})`);
-        } else if (hasFilters && rel.kind === "one" && false) {
-          whereOut.push(`EXISTS (SELECT 1 FROM ${from}${where})`);
-        }
+        // !inner keeps only parent rows that have a matching (filtered) embedded row.
+        if (item.inner) whereOut.push(`EXISTS (SELECT 1 FROM ${from}${where})`);
       }
     }
     return cols.length ? cols.join(", ") : `${alias}.*`;
@@ -404,17 +404,12 @@ async function handleInsert(db, tx, request, url, table) {
   const target = `public.${ident(table)}`;
   let insert;
   if (!keys.length) {
+    // Every column takes its default value.
     insert = rows.length === 1
       ? `INSERT INTO ${target} DEFAULT VALUES`
       : `INSERT INTO ${target} SELECT FROM generate_series(1, ${rows.length})`;
-    if (rows.length > 1) insert = `INSERT INTO ${target} (${ident(meta.columns[0])}) SELECT DEFAULT`;
   } else {
     const cols = keys.map(ident).join(", ");
-    const missingDefault = prefer.missing === "default";
-    if (missingDefault) {
-      // Rows that omit a key take the column default: insert each row shape separately.
-      insert = null;
-    }
     insert = `INSERT INTO ${target} (${cols}) SELECT ${cols} FROM json_populate_recordset(null::${target}, ${params.add(JSON.stringify(rows))}::json)`;
   }
   const resolution = prefer.resolution;
