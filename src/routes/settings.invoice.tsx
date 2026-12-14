@@ -1,14 +1,16 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Loader2, Save, Upload, MessageSquare, DatabaseBackup, Fingerprint } from "lucide-react";
+import { Loader2, Save, Upload, MessageSquare, DatabaseBackup, Fingerprint, KeyRound } from "lucide-react";
 import { toast } from "sonner";
-import { useQuery } from "@tanstack/react-query";
+import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import { getSmsStats } from "@/lib/sms.functions";
 import { resolveBrandLogo } from "@/lib/brand";
+import { cacheBusinessSettings } from "@/lib/offline-db";
+import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/settings/invoice")({
   component: InvoiceSettings,
@@ -36,6 +38,7 @@ type Settings = {
 
 function InvoiceSettings() {
   const { t, lang } = useI18n();
+  const queryClient = useQueryClient();
   const { role, loading } = useAuth();
   const navigate = useNavigate();
   const [s, setS] = useState<Settings | null>(null);
@@ -107,7 +110,10 @@ function InvoiceSettings() {
     } as any).eq("id", s.id);
     setSaving(false);
     if (error) return toast.error(error.message);
-    toast.success("OK");
+    await cacheBusinessSettings(s);
+    window.dispatchEvent(new CustomEvent("business-settings-updated", { detail: s }));
+    void queryClient.invalidateQueries();
+    toast.success("تم حفظ البيانات");
   };
 
   const uploadLogo = async (file: File) => {
@@ -118,8 +124,13 @@ function InvoiceSettings() {
     const { error } = await supabase.storage.from("branding").upload(path, file, { upsert: true });
     if (error) { setUploading(false); return toast.error(error.message); }
     const { data: pub } = supabase.storage.from("branding").getPublicUrl(path);
-    await supabase.from("business_settings").update({ logo_url: pub.publicUrl } as any).eq("id", s.id);
-    setS({ ...s, logo_url: pub.publicUrl });
+    const { error: updateError } = await supabase.from("business_settings").update({ logo_url: pub.publicUrl } as any).eq("id", s.id);
+    if (updateError) { setUploading(false); return toast.error(updateError.message); }
+    const updated = { ...s, logo_url: pub.publicUrl };
+    setS(updated);
+    await cacheBusinessSettings(updated);
+    window.dispatchEvent(new CustomEvent("business-settings-updated", { detail: updated }));
+    void queryClient.invalidateQueries();
     setUploading(false);
     toast.success("OK");
   };
@@ -129,6 +140,7 @@ function InvoiceSettings() {
   return (
     <div className="mx-auto max-w-2xl space-y-5">
       <h1 className="text-2xl font-bold">{t("nav_settings")}</h1>
+      <Button asChild variant="outline"><Link to="/settings/security"><KeyRound />رموز الدخول وكلمات المرور</Link></Button>
 
       {/* SMS stats */}
       <section className="rounded-xl border bg-card p-5 shadow-sm">
@@ -316,10 +328,10 @@ function InvoiceSettings() {
         </div>
       </section>
 
-      <button onClick={save} disabled={saving} className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary py-4 text-lg font-bold text-primary-foreground disabled:opacity-60">
+      <Button onClick={save} disabled={saving} className="w-full" size="lg">
         {saving ? <Loader2 className="h-5 w-5 animate-spin" /> : <Save className="h-5 w-5" />}
         {t("save")}
-      </button>
+      </Button>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { loginPinSchema } from "@/lib/access-rules";
 
 /**
  * Sign in using a short numeric code instead of email/password.
@@ -12,7 +13,7 @@ export const pinLogin = createServerFn({ method: "POST" })
   .inputValidator((d) =>
     z
       .object({
-        pin: z.string().min(4).max(12),
+        pin: loginPinSchema,
         role: z.enum(["admin", "cashier"]).optional(),
       })
       .parse(d),

@@ -21,7 +21,9 @@ curl -s -o /dev/null -w "seed product: %{http_code}\n" -X POST "http://127.0.0.1
 STATUS=0
 for t in desktop/tests/*.py; do
   echo "== $t"
-  SHOTS="$WORK/shots" python3 "$t" 2>&1 | grep -v "^Skipping host" | head -40 || STATUS=1
+  TEST_LOG="$WORK/$(basename "$t").log"
+  SHOTS="$WORK/shots" python3 "$t" > "$TEST_LOG" 2>&1 || STATUS=1
+  grep -v "^Skipping host" "$TEST_LOG" || true
 done
 echo "== restart keeps data"
 kill $SERVER 2>/dev/null; wait $SERVER 2>/dev/null

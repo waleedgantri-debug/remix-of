@@ -15,7 +15,6 @@ async def login(page, role_label, pin):
     await page.get_by_role("button", name=role_label, exact=True).click()
     for k in pin:
         await page.get_by_role("button", name=k, exact=True).click()
-    await page.get_by_role("button", name="دخول", exact=True).click()
     await page.wait_for_url(re.compile(r"127\.0\.0\.1:47821/$"), timeout=30_000)
 
 async def main():
@@ -29,8 +28,8 @@ async def main():
         page.on("console", lambda m: m.type == "error" and print("CONSOLE ERROR:", m.text[:300]))
         page.on("response", lambda r: r.status >= 400 and print("HTTP", r.status, r.request.method, r.url[:250]))
         try:
-            await login(page, "كاشير", "2222")
-            print("check 1 ok: cashier signed in with 2222")
+            await login(page, "كاشير", "222222")
+            print("check 1 ok: cashier signed in with six digits")
             await page.get_by_placeholder("09XXXXXXXX").fill("0912345678")
             await page.get_by_placeholder("اسم الزبون").fill("محمد علي")
             sel = page.locator("table select").first

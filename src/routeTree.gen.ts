@@ -28,6 +28,7 @@ import { Route as SettingsBackupRouteImport } from './routes/settings.backup'
 import { Route as SettingsDesignRouteImport } from './routes/settings.design'
 import { Route as SettingsFaceRouteImport } from './routes/settings.face'
 import { Route as SettingsInvoiceRouteImport } from './routes/settings.invoice'
+import { Route as SettingsSecurityRouteImport } from './routes/settings.security'
 import { Route as TIdRouteImport } from './routes/t.$id'
 import { Route as ApiPublicHooksDriveBackupRouteImport } from './routes/api/public/hooks/drive-backup'
 
@@ -126,6 +127,11 @@ const SettingsInvoiceRoute = SettingsInvoiceRouteImport.update({
   path: '/settings/invoice',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SettingsSecurityRoute = SettingsSecurityRouteImport.update({
+  id: '/settings/security',
+  path: '/settings/security',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TIdRoute = TIdRouteImport.update({
   id: '/t/$id',
   path: '/t/$id',
@@ -158,6 +164,7 @@ export interface FileRoutesByFullPath {
   '/settings/design': typeof SettingsDesignRoute
   '/settings/face': typeof SettingsFaceRoute
   '/settings/invoice': typeof SettingsInvoiceRoute
+  '/settings/security': typeof SettingsSecurityRoute
   '/t/$id': typeof TIdRoute
   '/api/public/hooks/drive-backup': typeof ApiPublicHooksDriveBackupRoute
 }
@@ -181,6 +188,7 @@ export interface FileRoutesByTo {
   '/settings/design': typeof SettingsDesignRoute
   '/settings/face': typeof SettingsFaceRoute
   '/settings/invoice': typeof SettingsInvoiceRoute
+  '/settings/security': typeof SettingsSecurityRoute
   '/t/$id': typeof TIdRoute
   '/api/public/hooks/drive-backup': typeof ApiPublicHooksDriveBackupRoute
 }
@@ -205,6 +213,7 @@ export interface FileRoutesById {
   '/settings/design': typeof SettingsDesignRoute
   '/settings/face': typeof SettingsFaceRoute
   '/settings/invoice': typeof SettingsInvoiceRoute
+  '/settings/security': typeof SettingsSecurityRoute
   '/t/$id': typeof TIdRoute
   '/api/public/hooks/drive-backup': typeof ApiPublicHooksDriveBackupRoute
 }
@@ -230,6 +239,7 @@ export interface FileRouteTypes {
     | '/settings/design'
     | '/settings/face'
     | '/settings/invoice'
+    | '/settings/security'
     | '/t/$id'
     | '/api/public/hooks/drive-backup'
   fileRoutesByTo: FileRoutesByTo
@@ -253,6 +263,7 @@ export interface FileRouteTypes {
     | '/settings/design'
     | '/settings/face'
     | '/settings/invoice'
+    | '/settings/security'
     | '/t/$id'
     | '/api/public/hooks/drive-backup'
   id:
@@ -276,6 +287,7 @@ export interface FileRouteTypes {
     | '/settings/design'
     | '/settings/face'
     | '/settings/invoice'
+    | '/settings/security'
     | '/t/$id'
     | '/api/public/hooks/drive-backup'
   fileRoutesById: FileRoutesById
@@ -300,6 +312,7 @@ export interface RootRouteChildren {
   SettingsDesignRoute: typeof SettingsDesignRoute
   SettingsFaceRoute: typeof SettingsFaceRoute
   SettingsInvoiceRoute: typeof SettingsInvoiceRoute
+  SettingsSecurityRoute: typeof SettingsSecurityRoute
   TIdRoute: typeof TIdRoute
   ApiPublicHooksDriveBackupRoute: typeof ApiPublicHooksDriveBackupRoute
 }
@@ -439,6 +452,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsInvoiceRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/settings/security': {
+      id: '/settings/security'
+      path: '/settings/security'
+      fullPath: '/settings/security'
+      preLoaderRoute: typeof SettingsSecurityRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/t/$id': {
       id: '/t/$id'
       path: '/t/$id'
@@ -476,6 +496,7 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsDesignRoute: SettingsDesignRoute,
   SettingsFaceRoute: SettingsFaceRoute,
   SettingsInvoiceRoute: SettingsInvoiceRoute,
+  SettingsSecurityRoute: SettingsSecurityRoute,
   TIdRoute: TIdRoute,
   ApiPublicHooksDriveBackupRoute: ApiPublicHooksDriveBackupRoute,
 }

@@ -11,8 +11,8 @@ import { json, randomToken, verifyJwt } from "./util.mjs";
 export const ANON_KEY = "sb_publishable_mutaaliq_desktop_local";
 
 const SEED_ACCOUNTS = [
-  { email: "admin@pin.local", fullName: "المدير", pin: "1111", label: "المدير" },
-  { email: "cashier@pin.local", fullName: "الكاشير", pin: "2222", label: "الكاشير" },
+  { email: "admin@pin.local", fullName: "المدير", pin: "111111", label: "المدير" },
+  { email: "cashier@pin.local", fullName: "الكاشير", pin: "222222", label: "الكاشير" },
 ];
 
 function loadSecrets(dir) {
@@ -114,7 +114,14 @@ async function openWithRecovery({ dataDir, schemaDir, backups, log }) {
 
 async function seed(db, auth, log) {
   const count = Number((await db.pg.query("SELECT count(*)::int AS n FROM auth.users")).rows[0].n);
-  if (count > 0) return;
+  if (count > 0) {
+    // Upgrade only the original four-digit defaults; never overwrite customer-chosen codes.
+    await db.system((tx) => tx.query(`UPDATE public.login_pins p SET pin = p.pin || left(p.pin, 2)
+      FROM auth.users u WHERE p.user_id = u.id
+      AND ((u.email = 'admin@pin.local' AND p.pin = '1111') OR (u.email = 'cashier@pin.local' AND p.pin = '2222'))
+      AND NOT EXISTS (SELECT 1 FROM public.login_pins other WHERE other.pin = p.pin || left(p.pin, 2))`));
+    return;
+  }
   for (const acc of SEED_ACCOUNTS) {
     const user = await auth.createUser({ email: acc.email, password: randomToken(24), user_metadata: { full_name: acc.fullName } });
     await db.system((tx) => tx.query("INSERT INTO public.login_pins (pin, user_id, label) VALUES ($1, $2, $3) ON CONFLICT (pin) DO NOTHING", [acc.pin, user.id, acc.label]));

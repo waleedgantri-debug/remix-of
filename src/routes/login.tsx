@@ -13,6 +13,7 @@ import {
   loginWithFingerprint,
 } from "@/lib/fingerprint";
 import { brandLogoUrl as muroojLogo } from "@/lib/brand";
+import { useBusinessIdentity } from "@/lib/business-identity";
 import { InstallPwaButton } from "@/components/HeaderTools";
 
 export const Route = createFileRoute("/login")({
@@ -28,6 +29,7 @@ export const Route = createFileRoute("/login")({
 function LoginPage() {
   const { signIn, user, role: accountRole, loading } = useAuth();
   const { t } = useI18n();
+  const business = useBusinessIdentity();
   const navigate = useNavigate();
   const [role, setRole] = useState<"admin" | "cashier" | null>(null);
   const [busy, setBusy] = useState(false);
@@ -121,7 +123,7 @@ function LoginPage() {
           </div>
           <div className="mb-6 inline-block">
             <img
-              src={muroojLogo}
+              src={business.logo}
               alt="المتألق الأولى لغسيل السجاد"
               loading="lazy"
               decoding="async"
@@ -129,7 +131,7 @@ function LoginPage() {
             />
           </div>
           <h1 className="font-display text-4xl font-bold leading-tight text-white">
-            المتألق الأولى
+            {business.name || "المتألق الأولى"}
             <span className="block text-xl font-normal italic text-white/70">
               لغسيل السجاد والبطاطين والستائر والصالونات
             </span>
@@ -147,7 +149,7 @@ function LoginPage() {
             <div className="mb-7 flex flex-col items-center text-center">
               <div className="mb-4">
                 <img
-                  src={muroojLogo}
+                  src={business.logo}
                   alt="المتألق"
                   width={96}
                   height={96}
@@ -254,8 +256,8 @@ function LoginPage() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => role && pin.length >= 4 && submitPin(pin, role)}
-                  disabled={pinBusy || pin.length < 4}
+                  onClick={() => role && pin.length === 6 && submitPin(pin, role)}
+                  disabled={pinBusy || pin.length !== 6}
                   className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-primary py-3.5 text-sm font-bold text-white shadow-elegant transition hover:shadow-glow disabled:opacity-60"
                 >
                   {pinBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}

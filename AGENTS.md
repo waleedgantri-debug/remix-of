@@ -22,3 +22,8 @@
 - Publish each successful Windows installer directly to a uniquely tagged GitHub Release, not Actions artifacts, so artifact storage quota cannot block delivery.
 - Desktop licensing (7-day trial, master activation code stored only as a SHA-256 hash, logo step) lives in `desktop/license.mjs` + `desktop/onboarding.mjs` and is enforced by `app-server.mjs` before any page or data request, so the web app code stays unchanged.
 - The desktop app-server injects a script forcing `navigator.onLine = true` into every page, because the database is local and the web code's connection waits must never block saving offline.
+
+- Credential changes use authenticated server functions that verify the manager role through the caller-scoped client before loading privileged clients; this prevents credential takeover.
+- Business identity updates broadcast after confirmed persistence and refresh cached identity and query data, so all shared branding updates immediately.
+- The shared loading overlay tracks navigation and uncached initial queries with a short delay, never background polling, to preserve fast cached navigation.
+- Desktop startup upgrades only original default PINs to the current required length and never replaces customer-chosen codes, preserving installed access.

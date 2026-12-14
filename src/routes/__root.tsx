@@ -12,7 +12,7 @@ import {
 } from "@tanstack/react-router";
 import { Toaster } from "sonner";
 import {
-  Sparkles, ListOrdered, Users, LogOut, Loader2, MessageSquare,
+  Sparkles, ListOrdered, Users, LogOut, MessageSquare,
   Package, Settings, Wallet, BarChart3, Languages, FileUp, ScanFace, Bell, Activity, Shield,
   Type,
 } from "lucide-react";
@@ -26,10 +26,12 @@ import { WhatsAppSupportButton } from "@/components/WhatsAppSupport";
 
 import { LanguageProvider, useI18n } from "@/lib/i18n";
 import { supabase } from "@/integrations/supabase/client";
-import { brandLogoUrl as muroojLogo } from "@/lib/brand";
+import { brandLogoUrl as muroojLogo, resolveBrandLogo } from "@/lib/brand";
 import { mergeInvoiceDesign, type InvoiceDesign, DEFAULT_INVOICE_DESIGN } from "@/lib/invoiceDesign";
 import { cacheBusinessSettings, getCachedBusinessSettings } from "@/lib/offline-db";
 import { startOfflineSync } from "@/lib/offline-sync";
+import { useBusinessIdentity } from "@/lib/business-identity";
+import { PageLoading, PageLoadingIndicator } from "@/components/PageLoading";
 
 function NotFoundComponent() {
   return (
@@ -141,7 +143,9 @@ function Header() {
       applySettings(data);
       void cacheBusinessSettings(data);
     });
-    return () => { active = false; };
+    const handleUpdate = (event: Event) => applySettings((event as CustomEvent).detail);
+    window.addEventListener("business-settings-updated", handleUpdate);
+    return () => { active = false; window.removeEventListener("business-settings-updated", handleUpdate); };
   }, []);
 
   const adjustHeaderSize = async (delta: number) => {
@@ -167,7 +171,7 @@ function Header() {
         <div className="flex items-center justify-between gap-3">
           <Link to="/" className="flex min-w-0 flex-1 items-center gap-2.5">
             <div className="grid h-10 w-10 shrink-0 place-items-center sm:h-12 sm:w-12">
-              <img src={muroojLogo} alt="شعار المتألق الأولى" width={48} height={48} className="h-full w-full object-contain" />
+              <img src={resolveBrandLogo(brand.logo)} alt={brand.name} width={48} height={48} className="h-full w-full object-contain" />
             </div>
             <div className="min-w-0 leading-tight">
               <div className="font-display text-base font-bold tracking-tight text-white sm:text-lg">{brand.name}</div>
@@ -342,11 +346,7 @@ function Gate({ children }: { children: React.ReactNode }) {
   }, [loading, user, isPacker, onPackerRoute, isPublic, navigate]);
 
   if (loading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center">
-        <Loader2 className="h-6 w-6 animate-spin text-primary" />
-      </div>
-    );
+    return <PageLoadingIndicator />;
   }
 
   if (isPublic) return <>{children}</>;
@@ -358,7 +358,7 @@ function Gate({ children }: { children: React.ReactNode }) {
   return (
     <>
       <Header />
-      <main className="container relative mx-auto px-4 py-6">{children}</main>
+      <main className="container relative mx-auto px-4 py-6 pb-32">{children}</main>
     </>
   );
 }
@@ -374,6 +374,7 @@ function OfflineRuntime() {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  const business = useBusinessIdentity();
   useEffect(() => {
     void import("@/lib/pwa").then(({ registerAppServiceWorker }) => registerAppServiceWorker());
   }, []);
@@ -385,7 +386,7 @@ function RootComponent() {
           <div className="relative min-h-screen overflow-hidden bg-background">
             {/* Brand watermark — fixed, behind everything */}
             <img
-              src={muroojLogo}
+              src={business.logo}
               alt=""
               aria-hidden
               className="no-print pointer-events-none fixed left-1/2 top-1/2 -z-0 w-[85vmin] max-w-none -translate-x-1/2 -translate-y-1/2 opacity-[0.04] blur-[1px] select-none"
@@ -397,6 +398,7 @@ function RootComponent() {
               </Gate>
             </div>
           </div>
+          <PageLoading />
           <WhatsAppSupportButton />
           <Toaster position="top-center" richColors />
         </AuthProvider>

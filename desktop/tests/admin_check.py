@@ -8,7 +8,7 @@ SHOTS = Path(os.environ.get("SHOTS", "/tmp/desktop-shots")); SHOTS.mkdir(parents
 expect.set_options(timeout=20_000)
 BASE = "http://127.0.0.1:47821"
 PAGES = ["/", "/orders", "/products", "/stats", "/payroll", "/users", "/manager", "/sms", "/import",
-         "/health", "/packer", "/scan", "/settings/invoice", "/settings/design", "/settings/backup", "/settings/face"]
+         "/health", "/packer", "/scan", "/settings/invoice", "/settings/design", "/settings/backup", "/settings/face", "/settings/security"]
 
 async def main():
     async with async_playwright() as p:
@@ -24,11 +24,10 @@ async def main():
         try:
             await page.goto(BASE + "/login", wait_until="domcontentloaded")
             await page.get_by_role("button", name="مدير", exact=True).click()
-            for k in "1111":
+            for k in "111111":
                 await page.get_by_role("button", name=k, exact=True).click()
-            await page.get_by_role("button", name="دخول", exact=True).click()
             await page.wait_for_url(re.compile(r"127\.0\.0\.1:47821/$"), timeout=30_000)
-            print("check 1 ok: manager signed in with 1111")
+            print("check 1 ok: manager signed in with six digits")
             for path in PAGES:
                 await page.goto(BASE + path, wait_until="domcontentloaded")
                 await expect(page.locator("main, body").first).not_to_have_text(re.compile("خطأ داخلي|Something went wrong|Internal Server Error"), timeout=8000)
@@ -42,7 +41,7 @@ async def main():
             await expect(page.get_by_text("OK", exact=True).first).to_be_visible()
             print("check 2 ok: logo uploaded")
             await page.get_by_role("button", name="حفظ", exact=True).last.click()
-            await expect(page.get_by_text("OK", exact=True).first).to_be_visible()
+            await expect(page.get_by_text("تم حفظ البيانات", exact=True).first).to_be_visible()
             logo_src = await page.locator('img[alt="شعار المتألق الأولى"]').last.get_attribute("src")
             print("logo now served from:", logo_src)
             print("check 3 ok: settings saved")
