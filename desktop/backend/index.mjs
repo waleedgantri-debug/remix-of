@@ -245,6 +245,7 @@ export async function startBackend({ dataDir, schemaDir, publicUrl, log = consol
     backupNow,
     backupsDir: backups.dir,
     db,
+    resolveClaims,
   };
 }
 

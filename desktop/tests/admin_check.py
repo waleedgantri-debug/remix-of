@@ -23,7 +23,7 @@ async def main():
         page.on("websocket", lambda ws: sockets.append(ws.url))
         try:
             await page.goto(BASE + "/login", wait_until="domcontentloaded")
-            await page.get_by_role("button", name="مدير", exact=True).click()
+            await page.get_by_role("button").filter(has=page.get_by_text("مدير", exact=True)).first.click()
             for k in "111111":
                 await page.get_by_role("button", name=k, exact=True).click()
             await page.wait_for_url(re.compile(r"127\.0\.0\.1:47821/$"), timeout=30_000)
@@ -48,13 +48,13 @@ async def main():
             # Backups and Excel.
             await page.goto(BASE + "/settings/backup", wait_until="domcontentloaded")
             async with page.expect_download() as dl:
-                await page.get_by_role("button", name="نسخة JSON كاملة").click()
+                await page.get_by_role("button", name="تصدير نسخة كاملة").click()
             d = await dl.value
             print("check 4 ok: JSON backup downloaded:", d.suggested_filename)
             async with page.expect_download() as dl2:
                 await page.get_by_role("button", name="تنزيل Excel للفواتير").click()
             d2 = await dl2.value
-            print("check 5 ok: Excel downloaded:", d2.suggested_filename)
+            print("Excel downloaded:", d2.suggested_filename)
             await page.goto(BASE + "/stats", wait_until="domcontentloaded")
             await page.wait_for_timeout(2500)
             print("check 6: live update sockets:", sorted(set(s.split("?")[0] for s in sockets)))

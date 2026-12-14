@@ -4,6 +4,7 @@ import { Loader2, Download, DatabaseBackup, ShieldCheck, RefreshCw, ArrowLeft, U
 import { toast } from "sonner";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn, createClientOnlyFn } from "@tanstack/react-start";
+import { DesktopBackupSettings } from "@/components/DesktopBackupSettings";
 import { useAuth } from "@/lib/auth";
 import {
   createBackup,
@@ -37,6 +38,8 @@ function fmtDate(s: string) {
 
 function BackupSettings() {
   const { role, loading } = useAuth();
+  const [desktop, setDesktop] = useState<boolean | null>(null);
+  useEffect(() => { let active = true; void fetch('/__desktop/available').then(r => r.ok ? r.json() : null).then(value => { if (active) setDesktop(value?.desktop === true); }).catch(() => { if(active) setDesktop(false); }); return () => { active = false; }; }, []);
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const [autoEnabled, setAutoEnabled] = useState(true);
@@ -64,19 +67,19 @@ function BackupSettings() {
   const logs = useQuery({
     queryKey: ["backup-logs"],
     queryFn: () => listFn(),
-    enabled: role === "admin",
+    enabled: role === "admin" && desktop === false,
   });
 
   const settings = useQuery({
     queryKey: ["backup-settings"],
     queryFn: () => getSettingsFn(),
-    enabled: role === "admin",
+    enabled: role === "admin" && desktop === false,
   });
 
   const driveList = useQuery({
     queryKey: ["drive-backups"],
     queryFn: () => listDriveFn(),
-    enabled: role === "admin",
+    enabled: role === "admin" && desktop === false,
   });
 
   useEffect(() => {
@@ -208,6 +211,8 @@ function BackupSettings() {
     }
   };
 
+  if (desktop === null) return null;
+  if (desktop) return <DesktopBackupSettings />;
   if (role !== "admin") {
     return <div className="py-10 text-center"><Loader2 className="mx-auto h-6 w-6 animate-spin" /></div>;
   }

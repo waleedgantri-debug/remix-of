@@ -1,8 +1,8 @@
 {
   "name": "mutaaliq-desktop",
   "productName": "Mutaaliq POS",
-  "version": "1.0.0",
-  "description": "المتألق الأولى لغسيل السجاد — نسخة سطح المكتب",
+  "version": "1.1.0",
+  "description": "مزايا — منظومة سطح مكتب محلية مع تفعيل ونسخ احتياطي",
   "author": "Mutaaliq",
   "main": "main.cjs",
   "private": true,
@@ -15,10 +15,22 @@
     "productName": "Mutaaliq POS",
     "electronVersion": "45.7.0",
     "asar": false,
-    "directories": { "output": "release" },
-    "files": ["**/*", "!release/**"],
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "**/*",
+      "!release/**"
+    ],
     "win": {
-      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "icon": "build/icon.png",
       "artifactName": "Mutaaliq-POS-Setup-${version}.exe"
     },

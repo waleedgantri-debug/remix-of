@@ -29,6 +29,8 @@ export type CachedCarpet = {
 };
 
 export type CachedInvoice = {
+  cashier_user_id?: string | null;
+  cashier_name?: string | null;
   id: string;
   invoice_number: number;
   customer_id?: string | null;

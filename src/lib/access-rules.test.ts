@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { loginPinSchema, credentialUpdateSchema, assertManagerRole } from "./access-rules";
+import { loginPinSchema, credentialUpdateSchema, assertManagerRole, namedAccountSchema, pinBelongsToSelectedUser } from "./access-rules";
 
 describe("login code rule", () => {
   it("accepts exactly six digits, including a leading zero", () => {
@@ -19,5 +19,17 @@ describe("credential management permissions", () => {
   it("permits managers only, never a cashier or a signed-out caller", () => {
     expect(() => assertManagerRole("admin")).not.toThrow();
     for (const role of ["cashier", "packer", null, undefined]) expect(() => assertManagerRole(role)).toThrow("صلاحيات غير كافية");
+  });
+});
+
+describe("named account login", () => {
+  it("requires the PIN to belong to the selected employee", () => {
+    expect(pinBelongsToSelectedUser("waleed", "waleed")).toBe(true);
+    expect(pinBelongsToSelectedUser("mohammed", "waleed")).toBe(false);
+  });
+  it("accepts named managers and cashiers with six-digit codes", () => {
+    expect(namedAccountSchema.parse({full_name:"وليد", role:"admin", pin:"123456"}).full_name).toBe("وليد");
+    expect(namedAccountSchema.parse({full_name:"محمد", role:"cashier", pin:"654321"}).role).toBe("cashier");
+    expect(namedAccountSchema.safeParse({full_name:"محمد",role:"cashier",pin:"1234"}).success).toBe(false);
   });
 });

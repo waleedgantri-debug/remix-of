@@ -629,6 +629,8 @@ export type Database = {
       invoices: {
         Row: {
           cancelled_at: string | null
+          cashier_name: string | null
+          cashier_user_id: string | null
           created_at: string
           customer_id: string
           delivered_at: string | null
@@ -650,6 +652,8 @@ export type Database = {
         ComputedFields: never
         Insert: {
           cancelled_at?: string | null
+          cashier_name?: string | null
+          cashier_user_id?: string | null
           created_at?: string
           customer_id: string
           delivered_at?: string | null
@@ -670,6 +674,8 @@ export type Database = {
         }
         Update: {
           cancelled_at?: string | null
+          cashier_name?: string | null
+          cashier_user_id?: string | null
           created_at?: string
           customer_id?: string
           delivered_at?: string | null
@@ -969,6 +975,14 @@ export type Database = {
           _user_id: string
         }
         Returns: boolean
+      }
+      list_login_accounts: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          full_name: string
+          role: string
+          user_id: string
+        }[]
       }
       reserve_invoice_number_block: {
         Args: { p_count?: number }

@@ -229,7 +229,9 @@ CREATE TABLE public.invoices (
   "cancelled_at" timestamp with time zone,
   "ready_at" timestamp with time zone,
   "excel_row" integer,
-  "delivery_fee" numeric DEFAULT 0 NOT NULL
+  "delivery_fee" numeric DEFAULT 0 NOT NULL,
+  "cashier_user_id" uuid,
+  "cashier_name" text
 );
 
 CREATE TABLE public.legacy_imports (
@@ -966,6 +968,13 @@ AS $function$
   SELECT EXISTS (SELECT 1 FROM public.user_roles WHERE user_id = _user_id AND role = _role)
 $function$;
 
+CREATE OR REPLACE FUNCTION public.list_login_accounts()
+ RETURNS TABLE(user_id uuid, full_name text, role text)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$ SELECT p.user_id, COALESCE(NULLIF(p.full_name,''),'مستخدم'), r.role::text FROM public.profiles p JOIN public.user_roles r ON r.user_id=p.user_id WHERE r.role::text IN ('admin','cashier') AND EXISTS (SELECT 1 FROM public.login_pins l WHERE l.user_id=p.user_id) ORDER BY p.full_name,p.user_id LIMIT 200 $function$;
+
 CREATE OR REPLACE FUNCTION public.log_carpet_delete()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -1251,6 +1260,13 @@ CREATE OR REPLACE FUNCTION public.set_updated_at()
 AS $function$
 BEGIN NEW.updated_at = now(); RETURN NEW; END $function$;
 
+CREATE OR REPLACE FUNCTION public.stamp_invoice_cashier()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$ BEGIN IF TG_OP='INSERT' THEN IF auth.uid() IS NOT NULL THEN NEW.cashier_user_id:=auth.uid(); SELECT full_name INTO NEW.cashier_name FROM public.profiles WHERE user_id=auth.uid(); END IF; ELSE NEW.cashier_user_id:=OLD.cashier_user_id; NEW.cashier_name:=OLD.cashier_name; END IF; RETURN NEW; END $function$;
+
 CREATE OR REPLACE FUNCTION public.sync_invoice_status()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -1320,6 +1336,8 @@ END;
 $function$;
 
 CREATE TRIGGER assign_transactional_invoice_number BEFORE INSERT ON public.invoices FOR EACH ROW EXECUTE FUNCTION assign_transactional_invoice_number();
+
+CREATE TRIGGER stamp_invoice_cashier BEFORE INSERT OR UPDATE ON public.invoices FOR EACH ROW EXECUTE FUNCTION stamp_invoice_cashier();
 
 CREATE TRIGGER trg_bump_invoice_seq AFTER INSERT ON public.invoices FOR EACH ROW EXECUTE FUNCTION bump_invoice_seq();
 
@@ -1531,6 +1549,8 @@ GRANT EXECUTE ON FUNCTION public.handle_new_user() TO anon,authenticated,service
 
 GRANT EXECUTE ON FUNCTION public.has_role(uuid,app_role) TO anon,authenticated,service_role;
 
+GRANT EXECUTE ON FUNCTION public.list_login_accounts() TO anon,authenticated,service_role;
+
 GRANT EXECUTE ON FUNCTION public.log_carpet_delete() TO anon,authenticated,service_role;
 
 GRANT EXECUTE ON FUNCTION public.log_invoice_changes() TO anon,authenticated,service_role;
@@ -1546,6 +1566,8 @@ GRANT EXECUTE ON FUNCTION public.set_invoice_number_start(integer) TO authentica
 GRANT EXECUTE ON FUNCTION public.set_ready_after_days(integer) TO anon,authenticated,service_role;
 
 GRANT EXECUTE ON FUNCTION public.set_updated_at() TO anon,authenticated,service_role;
+
+GRANT EXECUTE ON FUNCTION public.stamp_invoice_cashier() TO anon,authenticated,service_role;
 
 GRANT EXECUTE ON FUNCTION public.sync_invoice_status() TO anon,authenticated,service_role;
 

@@ -13,17 +13,22 @@
 - Operational resets persist `business_settings.invoice_reset_at`; clear old local invoices/queue/drafts/pools/confirmation requests once per generation and reject pre-reset inserts in the database to prevent stale invoices returning.
 
 ## Windows desktop app (`desktop/`)
-- The desktop app runs the same web build unchanged; only `desktop/scripts/build.mjs` points it at the local backend and mirrors outside resources (fonts, logo assets) so screens and flows stay identical to the web system.
-- The local backend (`desktop/backend`) speaks the same REST/auth/storage/realtime protocols as Lovable Cloud on 127.0.0.1:47821, backed by on-disk Postgres (PGlite), so app code needs no desktop branches.
+- The desktop app runs the same web build; only `desktop/scripts/build.mjs` points it at the local backend and mirrors outside resources (fonts, logo assets) so screens and flows stay identical to the web system.
+- The local backend (`desktop/backend`) speaks the same REST/auth/storage/realtime protocols as Lovable Cloud on 127.0.0.1:47821, backed by on-disk Postgres (PGlite), so ordinary business screens share the web code; only backup settings detect the local controller.
 - `desktop/schema/02-public.sql` is generated from the cloud catalog by `desktop/scripts/extract-schema.py`; regenerate it after every database migration and add new desktop-only SQL as a new numbered file, because applied files never re-run on installed copies.
 - The port 47821 and productName "Mutaaliq POS" must never change: browser storage and the data folder are tied to them.
 - Local data is never deleted by the app: automatic compressed snapshots go to the data folder's `backups/`, and a damaged database is set aside and restored from the newest snapshot.
 - Verify desktop changes with `bash desktop/scripts/check-local.sh`; the installer is built by `.github/workflows/desktop-windows.yml` on Windows.
 - Publish each successful Windows installer directly to a uniquely tagged GitHub Release, not Actions artifacts, so artifact storage quota cannot block delivery.
-- Desktop licensing (7-day trial, master activation code stored only as a SHA-256 hash, logo step) lives in `desktop/license.mjs` + `desktop/onboarding.mjs` and is enforced by `app-server.mjs` before any page or data request, so the web app code stays unchanged.
+- Desktop licensing uses device-bound Ed25519 signatures verified in `desktop/license.mjs`, with setup in `desktop/onboarding.mjs` enforced by `app-server.mjs`; private signing keys never ship in customer installers, so buyers cannot generate licenses.
 - The desktop app-server injects a script forcing `navigator.onLine = true` into every page, because the database is local and the web code's connection waits must never block saving offline.
 
 - Credential changes use authenticated server functions that verify the manager role through the caller-scoped client before loading privileged clients; this prevents credential takeover.
 - Business identity updates broadcast after confirmed persistence and refresh cached identity and query data, so all shared branding updates immediately.
 - The shared loading overlay tracks navigation and uncached initial queries with a short delay, never background polling, to preserve fast cached navigation.
 - Desktop startup upgrades only original default PINs to the current required length and never replaces customer-chosen codes, preserving installed access.
+
+- Named login publishes only the projected ID, display name and role through `list_login_accounts`; PIN validation checks the selected ID, so one employee cannot sign in with another employee’s PIN.
+- Desktop full backups contain checked database snapshots, storage and brand files; restoration validates a new directory and preserves originals before replacement, and clears renderer caches only after successful restoration, so invalid imports never erase current data or resurrect stale invoices.
+- Customer Drive authorization runs in the desktop process using PKCE, loopback state verification and OS-encrypted refresh tokens; only confirmed uploads trigger app-owned backup retention, so local sales do not depend on internet.
+- Invoice creator identity is stamped from the authenticated caller and preserved by a database trigger, so edits cannot rewrite the cashier attribution.

@@ -12,7 +12,7 @@ WID = "العرض (م)"
 
 async def login(page, role_label, pin):
     await page.goto(BASE + "/login", wait_until="domcontentloaded")
-    await page.get_by_role("button", name=role_label, exact=True).click()
+    await page.get_by_role("button").filter(has=page.get_by_text(role_label, exact=True)).first.click()
     for k in pin:
         await page.get_by_role("button", name=k, exact=True).click()
     await page.wait_for_url(re.compile(r"127\.0\.0\.1:47821/$"), timeout=30_000)
@@ -41,6 +41,7 @@ async def main():
             await page.get_by_role("button", name="حفظ وتأكيد الفاتورة").click()
             await page.wait_for_url(re.compile(r"/invoice/"), timeout=30_000)
             print("check 2 ok: invoice saved, at", page.url)
+            await expect(page.get_by_text("الكاشير: الكاشير", exact=True)).to_be_visible()
             await expect(page.get_by_text("محمد علي").first).to_be_visible()
             await page.screenshot(path=str(SHOTS / "invoice.png"))
             pdf = await page.pdf(prefer_css_page_size=True)

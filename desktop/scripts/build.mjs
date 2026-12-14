@@ -47,7 +47,8 @@ if (!process.env.SKIP_WEB_BUILD) {
 fs.rmSync(stage, { recursive: true, force: true });
 fs.mkdirSync(stage, { recursive: true });
 fs.cpSync(path.join(root, "dist"), path.join(stage, "dist"), { recursive: true });
-for (const item of ["main.cjs", "app-server.mjs", "license.mjs", "onboarding.mjs", "package.json", "backend", "schema", "mirror"]) {
+// Intentionally stage a whitelist: seller tools and private license keys never ship.
+for (const item of ["main.cjs", "app-server.mjs", "license.mjs", "onboarding.mjs", "license-public.mjs", "brand.mjs", "setup.mjs", "backup-service.mjs", "drive-config.mjs", "package.json", "backend", "schema", "mirror"]) {
   fs.cpSync(path.join(desktop, item), path.join(stage, item), { recursive: true });
 }
 fs.mkdirSync(path.join(stage, "build"), { recursive: true });

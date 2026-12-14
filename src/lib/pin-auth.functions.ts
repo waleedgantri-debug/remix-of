@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { loginPinSchema } from "@/lib/access-rules";
+import { createClient } from "@supabase/supabase-js";
+import { loginPinSchema, pinBelongsToSelectedUser } from "@/lib/access-rules";
 
 /**
  * Sign in using a short numeric code instead of email/password.
@@ -14,6 +15,7 @@ export const pinLogin = createServerFn({ method: "POST" })
     z
       .object({
         pin: loginPinSchema,
+        user_id: z.string().uuid().optional(),
         role: z.enum(["admin", "cashier"]).optional(),
       })
       .parse(d),
@@ -27,7 +29,7 @@ export const pinLogin = createServerFn({ method: "POST" })
       .eq("pin", data.pin.trim())
       .maybeSingle();
 
-    if (!row) throw new Error("الرمز غير صحيح");
+    if (!row || !pinBelongsToSelectedUser(row.user_id, data.user_id)) throw new Error("الرمز غير صحيح لهذا المستخدم");
 
     if (data.role) {
       const { data: roleRow } = await supabaseAdmin
@@ -52,3 +54,15 @@ export const pinLogin = createServerFn({ method: "POST" })
 
     return { token_hash: link.properties.hashed_token };
   });
+
+export const listLoginAccounts = createServerFn({ method: "GET" }).handler(async () => {
+  const url = process.env['SUPABASE_URL']; const key = process.env['SUPABASE_PUBLISHABLE_KEY'];
+  if (!url || !key) throw new Error("تعذّر قراءة الحسابات");
+  const client = createClient(url, key, { auth: { persistSession: false }, global: { fetch: (input, init) => {
+    const headers = new Headers(init?.headers); if (headers.get("Authorization") === `Bearer ${key}` && key.startsWith("sb_")) headers.delete("Authorization");
+    headers.set("apikey", key); return fetch(input, { ...init, headers });
+  } } });
+  const { data, error } = await client.rpc("list_login_accounts");
+  if (error) throw new Error("تعذّر قراءة أسماء المستخدمين");
+  return (data ?? []) as { user_id: string; full_name: string; role: "admin" | "cashier" }[];
+});

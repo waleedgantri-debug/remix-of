@@ -10,7 +10,7 @@ expect.set_options(timeout=25_000)
 
 async def login(page, role, code):
     await page.goto(BASE + "/login", wait_until="domcontentloaded")
-    await page.get_by_role("button", name=role, exact=True).click()
+    await page.get_by_role("button").filter(has=page.get_by_text(role, exact=True)).first.click()
     for digit in code:
         await page.get_by_role("button", name=digit, exact=True).click()
     await page.wait_for_url(BASE + "/", timeout=30_000)

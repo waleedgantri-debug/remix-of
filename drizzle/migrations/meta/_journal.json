@@ -1,5 +1,20 @@
 {
   "version": "7",
   "dialect": "postgresql",
-  "entries": []
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1797219605838,
+      "tag": "0000_named_login_directory",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797219814575,
+      "tag": "0001_invoice_cashier_identity",
+      "breakpoints": true
+    }
+  ]
 }

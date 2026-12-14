@@ -1,0 +1,8 @@
+import { createServerFn } from '@tanstack/react-start';
+import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
+import { assertManagerRole } from '@/lib/access-rules';
+export const exportInvoiceRows = createServerFn({method:'GET'}).middleware([requireSupabaseAuth]).handler(async({context})=>{
+  const role=await context.supabase.from('user_roles').select('role').eq('user_id',context.userId).eq('role','admin').maybeSingle();assertManagerRole(role.data?.role);
+  const rows=[];let from=0;for(;;){const result=await context.supabase.from('invoices').select('invoice_number,created_at,total_amount,total_meters,deposit_amount,payment_status,payment_method,status,shelf_location,ready_at,delivered_at,cancelled_at,notes,cashier_name,customers(name,phone)').order('invoice_number',{ascending:false}).range(from,from+999);if(result.error)throw new Error('تعذّر قراءة الفواتير');rows.push(...(result.data??[]));if((result.data?.length??0)<1000)break;from+=1000;}
+  return rows.map(i=>({invoice_number:i.invoice_number,created_at:i.created_at,customer_name:i.customers?.name??'',phone:i.customers?.phone??'',total_meters:Number(i.total_meters),total_amount:Number(i.total_amount),deposit_amount:Number(i.deposit_amount),remaining:Math.max(0,Number(i.total_amount)-Number(i.deposit_amount)),payment_status:i.payment_status==='paid'?'مدفوعة':i.payment_status==='partial'?'جزئية':'غير مدفوعة',payment_method:i.payment_method==='cash'?'نقدي':'عند التسليم',status:i.status,shelf_location:i.shelf_location??'',ready_at:i.ready_at,delivered_at:i.delivered_at,cancelled_at:i.cancelled_at,notes:i.notes??'',delivered:i.status==='delivered',cashier_name:i.cashier_name??''}));
+});

@@ -1,5 +1,5 @@
 // Windows desktop shell: starts the local server and database, then opens the app in its own window.
-const { app, BrowserWindow, Menu, dialog, shell } = require("electron");
+const { app, BrowserWindow, Menu, dialog, shell, safeStorage, screen } = require("electron");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 
@@ -53,12 +53,12 @@ function buildMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
-function createWindow() {
+async function createWindow() {
   const win = new BrowserWindow({
     width: 1366,
     height: 860,
-    minWidth: 1024,
-    minHeight: 680,
+    minWidth: 420,
+    minHeight: 600,
     show: false,
     title: APP_NAME,
     autoHideMenuBar: true,
@@ -66,10 +66,18 @@ function createWindow() {
     icon: path.join(__dirname, "build", "icon.png"),
     webPreferences: { contextIsolation: true, nodeIntegration: false, spellcheck: false },
   });
-  win.once("ready-to-show", () => {
-    win.maximize();
-    win.show();
-  });
+  const frame = () => {
+    const stage = appServer.license.gate();
+    if (!stage) { win.setMinimumSize(1024, 680); win.maximize(); return; }
+    const area = screen.getPrimaryDisplay().workAreaSize;
+    if (win.isMaximized()) win.unmaximize();
+    win.setMinimumSize(420, 600);
+    win.setSize(Math.min(stage === "license" ? 436 : 800, area.width), Math.min(stage === "license" ? 710 : 940, area.height));
+    win.center();
+  };
+  win.webContents.on("did-finish-load", frame);
+  win.once("ready-to-show", () => { frame(); win.show(); });
+  if (appServer.restored) await win.webContents.session.clearStorageData({ storages: ["indexdb", "localstorage", "cachestorage", "serviceworkers"] });
   win.loadURL(appServer.url);
   return win;
 }
@@ -112,6 +120,13 @@ app.whenReady().then(async () => {
       appDir: __dirname,
       dataDir: path.join(app.getPath("userData"), "data"),
       port: PORT,
+      desktopOptions: {
+        openExternal: url => shell.openExternal(url),
+        chooseFolder: async () => { const result = await dialog.showOpenDialog({ title: "اختر مجلد الفلاش للنسخ اليومية", properties: ["openDirectory", "createDirectory"] }); return result.canceled ? null : result.filePaths[0]; },
+        seal: text => { if (!safeStorage.isEncryptionAvailable()) throw new Error("حماية حساب Google غير متاحة على هذا الجهاز"); return safeStorage.encryptString(text).toString("base64"); },
+        unseal: text => safeStorage.decryptString(Buffer.from(text, "base64")),
+        restart: () => { app.relaunch(); app.quit(); },
+      },
     });
   } catch (error) {
     const busy = error && error.code === "EADDRINUSE";
@@ -124,5 +139,5 @@ app.whenReady().then(async () => {
     app.exit(1);
     return;
   }
-  createWindow();
+  await createWindow();
 });

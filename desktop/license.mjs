@@ -1,63 +1,34 @@
-// Desktop licensing: 7-day free trial, one master activation code, then the business logo step.
-import crypto from "node:crypto";
-import fs from "node:fs";
-import path from "node:path";
-
-export const TRIAL_DAYS = 7;
-const DAY = 24 * 60 * 60 * 1000;
-// SHA-256 of the master activation code (normalized: uppercase, no spaces or dashes).
-const MASTER_HASH = "9e498f63c9d01f9d2f97dcb61139d5981da102668aa25ad94e89222828bb88d7";
-
-export function normalizeCode(code) {
-  return String(code ?? "").toUpperCase().replace(/[\s-]/g, "");
+// Device-bound offline licenses: verification key only ships with the buyer app.
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { LICENSE_PUBLIC_KEY } from './license-public.mjs';
+export function deviceId(dataDir) {
+  // Windows MachineGuid survives app updates; fallback install identity is stored once.
+  let machine;
+  if (process.platform === 'win32') {
+    try { const { execFileSync } = process.getBuiltinModule('node:child_process'); machine = execFileSync('reg.exe', ['query','HKLM\\SOFTWARE\\Microsoft\\Cryptography','/v','MachineGuid'], { encoding:'utf8', windowsHide:true }).match(/MachineGuid\s+REG_SZ\s+(\S+)/)?.[1]; } catch {}
+  }
+  const file = path.join(dataDir,'device-id');
+  if (!machine) { if (!fs.existsSync(file)) fs.writeFileSync(file,crypto.randomUUID(),{mode:0o600}); machine=fs.readFileSync(file,'utf8'); }
+  return 'MZY-'+crypto.createHash('sha256').update(machine+'|'+os.platform()).digest('hex').slice(0,24).toUpperCase().match(/.{1,6}/g).join('-');
 }
-export function codeHash(code) {
-  return crypto.createHash("sha256").update(normalizeCode(code)).digest("hex");
+export function verifyLicense(code,id,key=LICENSE_PUBLIC_KEY) {
+  try { const [prefix,payload,sig,...extra]=String(code).trim().split('.'); if(prefix!=='MZY1'||!payload||!sig||extra.length) return false;
+    const parsed=JSON.parse(Buffer.from(payload,'base64url').toString());
+    return parsed.device===id && parsed.version===1 && crypto.verify(null,Buffer.from(payload),key,Buffer.from(sig,'base64url'));
+  } catch { return false; }
 }
-
 export class License {
   constructor(dataDir) {
-    this.file = path.join(dataDir, "license.json");
-    this.brandDir = path.join(dataDir, "brand");
-    let state = {};
-    try { state = JSON.parse(fs.readFileSync(this.file, "utf8")); } catch {}
-    if (!state.trialStart) state.trialStart = Date.now();
-    this.state = state;
-    this.save();
+    fs.mkdirSync(dataDir,{recursive:true}); this.file=path.join(dataDir,'license.json');this.brandDir=path.join(dataDir,'brand');this.deviceId=deviceId(dataDir);
+    try { this.state=JSON.parse(fs.readFileSync(this.file,'utf8')); } catch { this.state={}; }
+    // Old activation flags alone are not proof of a device-bound license.
   }
-  save() {
-    fs.mkdirSync(path.dirname(this.file), { recursive: true });
-    fs.writeFileSync(this.file, JSON.stringify(this.state, null, 2));
-  }
-  status(now = Date.now()) {
-    // A clock moved backwards cannot extend the trial.
-    const last = Math.max(this.state.lastSeen ?? 0, now);
-    if (last !== this.state.lastSeen) { this.state.lastSeen = last; this.save(); }
-    const used = Math.max(0, last - this.state.trialStart);
-    const daysLeft = Math.max(0, Math.ceil((TRIAL_DAYS * DAY - used) / DAY));
-    return {
-      activated: Boolean(this.state.activated),
-      daysLeft,
-      expired: !this.state.activated && used >= TRIAL_DAYS * DAY,
-      trialChosen: Boolean(this.state.trialChosen),
-      logoDone: Boolean(this.state.logoDone),
-    };
-  }
-  activate(code) {
-    if (codeHash(code) !== MASTER_HASH) return false;
-    this.state.activated = true;
-    this.state.activatedAt = Date.now();
-    this.save();
-    return true;
-  }
-  startTrial() { this.state.trialChosen = true; this.save(); }
-  logoSaved() { this.state.logoDone = true; this.save(); }
-  // Which onboarding screen blocks the app, or null when the app may open.
-  gate() {
-    const s = this.status();
-    if (s.expired) return "license";
-    if (!s.activated && !s.trialChosen) return "license";
-    if (!s.logoDone) return "logo";
-    return null;
-  }
+  save() { const tmp=this.file+'.partial';fs.writeFileSync(tmp,JSON.stringify(this.state,null,2),{mode:0o600});fs.renameSync(tmp,this.file); }
+  status() { return {activated:verifyLicense(this.state.code,this.deviceId),deviceId:this.deviceId,logoDone:Boolean(this.state.logoDone)}; }
+  activate(code) { if(!verifyLicense(code,this.deviceId))return false;this.state.code=String(code).trim();this.state.activated=true;this.state.activatedAt=Date.now();this.save();return true; }
+  logoSaved() {this.state.logoDone=true;this.save();}
+  gate() {const s=this.status();return !s.activated?'license':!s.logoDone?'logo':null;}
 }

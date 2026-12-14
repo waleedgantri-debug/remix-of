@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { credentialUpdateSchema, assertManagerRole } from "@/lib/access-rules";
+import { credentialUpdateSchema, assertManagerRole, namedAccountSchema } from "@/lib/access-rules";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 
@@ -144,3 +144,24 @@ export const updateUserCredentials = createServerFn({ method: "POST" })
     }
     return { ok: true };
   });
+
+export const createNamedUser = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .inputValidator((input) => namedAccountSchema.parse(input))
+  .handler(async ({ data, context }) => {
+    await ensureAdmin(context.supabase, context.userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: duplicate, error: lookupError } = await supabaseAdmin.from("login_pins").select("user_id").eq("pin", data.pin).maybeSingle();
+    if (lookupError) throw new Error("تعذّر التحقق من الرمز"); if (duplicate) throw new Error("الرمز مستخدم لحساب آخر");
+    const { data: created, error } = await supabaseAdmin.auth.admin.createUser({ email: `${crypto.randomUUID()}@pin.local`, password: crypto.randomUUID() + crypto.randomUUID(), email_confirm: true, user_metadata: { full_name: data.full_name } });
+    if (error || !created.user) throw new Error("تعذّر إضافة المستخدم"); const uid = created.user.id;
+    try {
+      const a = await supabaseAdmin.from("user_roles").delete().eq("user_id", uid); if (a.error) throw a.error;
+      const b = await supabaseAdmin.from("user_roles").insert({ user_id: uid, role: data.role }); if (b.error) throw b.error;
+      const c = await supabaseAdmin.from("login_pins").insert({ user_id: uid, pin: data.pin, label: data.full_name }); if (c.error) throw c.error;
+      if (data.can_scan_qr !== undefined) { const d = await supabaseAdmin.from("profiles").update({ can_scan_qr: data.can_scan_qr }).eq("user_id", uid); if (d.error) throw d.error; }
+    } catch { await supabaseAdmin.auth.admin.deleteUser(uid); throw new Error("تعذّر حفظ الحساب؛ لم تتم إضافته"); }
+    return { ok: true };
+  });
+export const updateUserName = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .inputValidator((input) => z.object({ user_id: z.string().uuid(), full_name: z.string().trim().min(1).max(120) }).parse(input))
+  .handler(async ({ data, context }) => { await ensureAdmin(context.supabase, context.userId); const { error } = await context.supabase.from("profiles").update({ full_name: data.full_name }).eq("user_id", data.user_id); if (error) throw new Error("تعذّر حفظ الاسم"); return { ok: true }; });

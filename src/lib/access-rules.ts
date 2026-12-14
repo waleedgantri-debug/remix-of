@@ -10,3 +10,6 @@ export const credentialUpdateSchema = z.object({
 export function assertManagerRole(role: string | null | undefined) {
   if (role !== "admin") throw new Error("صلاحيات غير كافية");
 }
+
+export const namedAccountSchema = z.object({ full_name: z.string().trim().min(1).max(120), role: z.enum(["admin", "cashier", "packer"]), pin: loginPinSchema, can_scan_qr: z.boolean().optional() });
+export function pinBelongsToSelectedUser(actualUserId: string, selectedUserId?: string) { return selectedUserId === undefined || actualUserId === selectedUserId; }

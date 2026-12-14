@@ -2,8 +2,8 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { Loader2, ShieldCheck, Fingerprint, Delete, KeyRound, UserCog, User } from "lucide-react";
-import { pinLogin } from "@/lib/pin-auth.functions";
+import { Loader2, ShieldCheck, Fingerprint, Delete, KeyRound, UserCog, User, ArrowRight, Phone, MapPin, Receipt, DatabaseBackup, Users, LockKeyhole } from "lucide-react";
+import { pinLogin, listLoginAccounts } from "@/lib/pin-auth.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
@@ -14,12 +14,15 @@ import {
 } from "@/lib/fingerprint";
 import { brandLogoUrl as muroojLogo } from "@/lib/brand";
 import { useBusinessIdentity } from "@/lib/business-identity";
+import { Button } from "@/components/ui/button";
+import mazayaAsset from "@/assets/mazaya-logo.png.asset.json";
+import { useQuery } from "@tanstack/react-query";
 import { InstallPwaButton } from "@/components/HeaderTools";
 
 export const Route = createFileRoute("/login")({
   component: LoginPage,
   head: () => ({
-    meta: [{"title": "تسجيل الدخول — المتألق الأولى لغسيل السجاد"}, {"name": "description", "content": "تسجيل الدخول في منظومة المتألق الأولى لغسيل السجاد."}, {"property": "og:title", "content": "تسجيل الدخول — المتألق الأولى لغسيل السجاد"}, {"property": "og:description", "content": "تسجيل الدخول في منظومة المتألق الأولى لغسيل السجاد."}, {"property": "og:type", "content": "website"}, {"name": "twitter:card", "content": "summary"}],
+    meta: [{"title": "تسجيل الدخول — منظومة مزايا"}, {"name": "description", "content": "تسجيل الدخول بالاسم ورمز المستخدم في منظومة مزايا لنقاط البيع."}, {"property": "og:title", "content": "تسجيل الدخول — منظومة مزايا"}, {"property": "og:description", "content": "تسجيل الدخول بالاسم ورمز المستخدم في منظومة مزايا لنقاط البيع."}, {"property": "og:type", "content": "website"}, {"name": "twitter:card", "content": "summary"}],
     links: [
       { rel: "preload", as: "image", href: muroojLogo, fetchPriority: "high" },
     ],
@@ -31,8 +34,11 @@ function LoginPage() {
   const { t } = useI18n();
   const business = useBusinessIdentity();
   const navigate = useNavigate();
+  const [selected, setSelected] = useState<{ user_id: string; full_name: string; role: "admin" | "cashier" } | null>(null);
+  const getAccounts = useServerFn(listLoginAccounts);
+  const accounts = useQuery({ queryKey: ["login-accounts"], queryFn: () => getAccounts(), staleTime: 30_000 });
   const [role, setRole] = useState<"admin" | "cashier" | null>(null);
-  const [busy, setBusy] = useState(false);
+
   const [fpAvailable, setFpAvailable] = useState(false);
   const [fpBusy, setFpBusy] = useState(false);
   const [pin, setPin] = useState("");
@@ -50,7 +56,7 @@ function LoginPage() {
       // Stop a suspended Safari tab's old refresh timer before replacing its
       // session. The auth client restarts refresh automatically after verifyOtp.
       supabase.auth.stopAutoRefresh();
-      const { token_hash } = await doPinLogin({ data: { pin: code, role: selectedRole } });
+      const { token_hash } = await doPinLogin({ data: { pin: code, role: selectedRole, ...(selected ? { user_id: selected.user_id } : {}) } });
       const { error } = await supabase.auth.verifyOtp({ token_hash, type: "email" });
       if (error) throw error;
       supabase.auth.startAutoRefresh();
@@ -106,189 +112,32 @@ function LoginPage() {
   }, [user, accountRole, loading, navigate]);
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-gradient-primary text-white">
-      <div className="absolute right-3 top-3 z-20">
-        <InstallPwaButton />
+    <main className="named-login" dir="rtl">
+      <div className="named-login-inner">
+        <section className="named-login-side">
+          <div className="inline-flex items-center gap-2 rounded-full border border-primary-foreground/20 bg-primary-foreground/10 px-4 py-1.5 text-xs">PREMIUM POS SYSTEM <span>•</span></div>
+          <img src={business.logo} alt={business.name || "شعار النشاط"} className="business-logo" />
+          <h1>{business.name || "المتألق الأولى"}</h1>
+          <div className="named-login-info">{business.address && <span className="inline-flex items-center gap-1"><MapPin className="h-4 w-4" />{business.address}</span>}{(business.phone || business.extraPhone) && <span className="inline-flex flex-wrap items-center gap-2"><Phone className="h-4 w-4" /><span dir="ltr">{business.phone}</span><span dir="ltr">{business.extraPhone}</span></span>}</div>
+          <p className="named-login-description">منظومة نقطة بيع متكاملة تعمل على جهازك. إدارة الفواتير وطباعة A5، الزبائن، الموظفين، المصروفات، والتقارير.</p>
+          <div className="named-login-features mt-6 grid max-w-xl grid-cols-2 gap-3 text-sm">{[{Icon:Receipt,text:"فواتير وطباعة A5"},{Icon:DatabaseBackup,text:"نسخ احتياطي يومي تلقائي"},{Icon:Users,text:"مستخدمين بالاسم والصلاحيات"},{Icon:LockKeyhole,text:"قاعدة بيانات محلية آمنة"}].map(({Icon,text})=><div key={text} className="flex items-center justify-center gap-2 rounded-xl border border-primary-foreground/20 bg-primary-foreground/10 px-3 py-3 font-semibold"><Icon className="h-4 w-4" />{text}</div>)}</div>
+        </section>
+        <section className="named-login-sheet" aria-label="تسجيل الدخول">
+          <img src={business.logo} alt="شعار النشاط" className="customer-logo" />
+          <h2>أهلاً بعودتك</h2><p className="named-login-muted">اضغط على اسمك ثم أدخل رمزك</p>
+          {accounts.isPending && <div className="flex h-24 items-center justify-center" role="status"><Loader2 className="animate-spin" /></div>}
+          {accounts.isError && <div role="alert" className="py-3"><p className="mb-2 text-sm text-destructive">تعذّر قراءة الحسابات</p><Button variant="outline" onClick={()=>void accounts.refetch()}>إعادة المحاولة</Button></div>}
+          <div className="named-login-users">{accounts.data?.map(account=><Button key={account.user_id} variant="outline" className="named-login-user" aria-pressed={selected?.user_id===account.user_id} disabled={pinBusy} onClick={()=>{setSelected(account);setRole(account.role);setPin("");}}><span className="named-login-avatar">{account.full_name.slice(0,1)}</span><span className="min-w-0 text-right"><span className="block break-words font-bold">{account.full_name}</span><small className="block">{account.role==="admin"?"مدير":"كاشير"}</small></span></Button>)}</div>
+          {accounts.data?.length===0 && <p className="named-login-muted my-4">لا توجد حسابات برمز دخول؛ راجع المدير.</p>}
+          <p className="text-center text-xs font-bold text-primary">{selected ? `مرحباً ${selected.full_name} — أدخل رمزك (6 أرقام)` : "اختر اسمك · رمز الدخول 6 أرقام"}</p>
+          <div className="named-login-dots"><input aria-label="رمز الدخول" type="password" inputMode="numeric" autoComplete="off" maxLength={6} disabled={!selected||pinBusy} value={pin} onChange={e=>{if(pinBusy)return;const next=e.target.value.replace(/\D/g,"").slice(0,6);setPin(next);if(next.length===6&&role)void submitPin(next,role);}} className="absolute inset-0 z-10 h-full w-full opacity-0" />{Array.from({length:6},(_,i)=><span key={i} className={`named-login-dot ${pin.length>i?"filled":""}`} aria-hidden="true">{pin.length>i?"•":""}</span>)}</div>
+          <div className="named-login-pad">{["1","2","3","4","5","6","7","8","9"].map(k=><Button key={k} variant="outline" onClick={()=>pressKey(k)} disabled={!selected||pinBusy}>{k}</Button>)}<Button variant="outline" onClick={()=>setPin("")} disabled={!selected||pinBusy} aria-label="مسح الرمز"><span className="text-sm">مسح</span></Button><Button variant="outline" onClick={()=>pressKey("0")} disabled={!selected||pinBusy}>0</Button><Button variant="outline" onClick={()=>setPin(p=>p.slice(0,-1))} disabled={!selected||pinBusy} aria-label="حذف الرقم الأخير"><Delete /></Button></div>
+          <Button className="named-login-submit" disabled={!selected||pinBusy||pin.length!==6} onClick={()=>role&&void submitPin(pin,role)}>{pinBusy&&<Loader2 className="animate-spin" />}دخول</Button>
+          {fpAvailable&&<Button variant="outline" className="mt-3 w-full" onClick={handleFingerprintLogin} disabled={fpBusy}>{fpBusy?<Loader2 className="animate-spin" />:<Fingerprint />}تسجيل الدخول ببصمة الجهاز</Button>}
+          <p className="named-login-muted mt-3 flex items-center justify-center gap-1 text-xs"><ShieldCheck className="h-3 w-3" />بياناتك محفوظة محلياً بأمان</p>
+        </section>
       </div>
-      {/* Ambient glow orbs — desktop only to save GPU/paint on mobile */}
-      <div className="pointer-events-none absolute -top-32 -right-32 hidden h-96 w-96 rounded-full bg-white/10 blur-3xl lg:block" />
-      <div className="pointer-events-none absolute -bottom-40 -left-40 hidden h-[28rem] w-[28rem] rounded-full bg-[oklch(0.78_0.12_75/0.18)] blur-3xl lg:block" />
-
-      <div className="relative mx-auto flex min-h-screen max-w-6xl flex-col items-center justify-center gap-10 px-4 py-12 lg:flex-row lg:gap-16">
-        {/* Brand panel — desktop only */}
-        <div className="hidden flex-1 lg:block">
-          <div className="mb-6 inline-flex items-center gap-2 rounded-full bg-white/10 px-4 py-1.5 text-xs uppercase tracking-[0.25em] text-white/80 ring-1 ring-white/20 backdrop-blur">
-            <span className="h-1.5 w-1.5 rounded-full bg-[oklch(0.78_0.12_75)]" />
-            Premium POS System
-          </div>
-          <div className="mb-6 inline-block">
-            <img
-              src={business.logo}
-              alt="المتألق الأولى لغسيل السجاد"
-              loading="lazy"
-              decoding="async"
-              className="block h-72 w-72 object-contain"
-            />
-          </div>
-          <h1 className="font-display text-4xl font-bold leading-tight text-white">
-            {business.name || "المتألق الأولى"}
-            <span className="block text-xl font-normal italic text-white/70">
-              لغسيل السجاد والبطاطين والستائر والصالونات
-            </span>
-          </h1>
-          <p className="mt-6 max-w-md text-base leading-relaxed text-white/70">
-            منظومة نقطة بيع متكاملة بهوية احترافية. إدارة الفواتير، الزبائن، الموظفين، والإحصائيات في واجهة واحدة أنيقة.
-          </p>
-        </div>
-
-        {/* Login card */}
-        <div className="w-full max-w-md">
-          <div className="relative rounded-2xl bg-white/95 p-8 text-foreground shadow-luxe ring-1 ring-white/40">
-            <div className="absolute -top-px left-8 right-8 h-px bg-gradient-to-r from-transparent via-[oklch(0.78_0.12_75)] to-transparent" />
-
-            <div className="mb-7 flex flex-col items-center text-center">
-              <div className="mb-4">
-                <img
-                  src={business.logo}
-                  alt="المتألق"
-                  width={96}
-                  height={96}
-                  decoding="async"
-                  fetchPriority="high"
-                  className="block h-24 w-24 object-contain"
-                />
-              </div>
-              <h2 className="font-display text-2xl font-bold text-primary">أهلاً بعودتك</h2>
-              <p className="mt-1.5 text-sm text-muted-foreground">{t("login_subtitle")}</p>
-            </div>
-
-            {/* Role selection then PIN keypad */}
-            {!role ? (
-              <div className="space-y-4">
-                <p className="text-center text-sm font-semibold text-muted-foreground">
-                  اختر نوع الحساب
-                </p>
-                <div className="grid grid-cols-2 gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setRole("admin")}
-                    className="flex flex-col items-center gap-2 rounded-2xl border-2 border-primary/20 bg-primary/5 py-6 text-primary transition active:scale-95 hover:border-primary hover:bg-primary/10"
-                  >
-                    <UserCog className="h-8 w-8" />
-                    <span className="text-base font-bold">مدير</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setRole("cashier")}
-                    className="flex flex-col items-center gap-2 rounded-2xl border-2 border-primary/20 bg-primary/5 py-6 text-primary transition active:scale-95 hover:border-primary hover:bg-primary/10"
-                  >
-                    <User className="h-8 w-8" />
-                    <span className="text-base font-bold">كاشير</span>
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRole(null);
-                      setPin("");
-                    }}
-                    disabled={pinBusy}
-                    className="text-xs font-semibold text-muted-foreground underline-offset-4 hover:underline disabled:opacity-50"
-                  >
-                    تغيير الدور
-                  </button>
-                  <p className="text-sm font-semibold text-muted-foreground">
-                    {role === "admin" ? "أدخل رمز المدير" : "أدخل رمز الكاشير"}
-                  </p>
-                </div>
-                <div className="flex justify-center gap-2" dir="ltr">
-                  {Array.from({ length: 6 }).map((_, i) => (
-                    <div
-                      key={i}
-                      className={`h-11 w-9 rounded-xl border-2 text-center text-xl font-bold leading-10 transition ${
-                        pin.length > i ? "border-primary bg-primary/5 text-primary" : "border-input bg-background"
-                      }`}
-                    >
-                      {pin.length > i ? "•" : ""}
-                    </div>
-                  ))}
-                </div>
-                <div className="grid grid-cols-3 gap-2" dir="ltr">
-                  {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((k) => (
-                    <button
-                      key={k}
-                      type="button"
-                      onClick={() => pressKey(k)}
-                      disabled={pinBusy}
-                      className="rounded-xl border border-input bg-background py-4 text-xl font-bold text-foreground transition active:scale-95 hover:border-primary hover:bg-primary/5 disabled:opacity-50"
-                    >
-                      {k}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() => setPin("")}
-                    disabled={pinBusy}
-                    className="rounded-xl border border-input bg-background py-4 text-sm font-bold text-muted-foreground transition active:scale-95 disabled:opacity-50"
-                  >
-                    مسح
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => pressKey("0")}
-                    disabled={pinBusy}
-                    className="rounded-xl border border-input bg-background py-4 text-xl font-bold text-foreground transition active:scale-95 hover:border-primary hover:bg-primary/5 disabled:opacity-50"
-                  >
-                    0
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPin((p) => p.slice(0, -1))}
-                    disabled={pinBusy}
-                    className="flex items-center justify-center rounded-xl border border-input bg-background py-4 text-muted-foreground transition active:scale-95 disabled:opacity-50"
-                  >
-                    <Delete className="h-5 w-5" />
-                  </button>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => role && pin.length === 6 && submitPin(pin, role)}
-                  disabled={pinBusy || pin.length !== 6}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-primary py-3.5 text-sm font-bold text-white shadow-elegant transition hover:shadow-glow disabled:opacity-60"
-                >
-                  {pinBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
-                  <span>دخول</span>
-                </button>
-              </div>
-            )}
-
-            {/* Fingerprint login — shown only when enrolled on this device */}
-            {fpAvailable && (
-              <div className="mt-5">
-                <button
-                  type="button"
-                  onClick={handleFingerprintLogin}
-                  disabled={fpBusy}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-primary/20 bg-primary/5 py-3 text-sm font-bold text-primary transition hover:bg-primary/10 disabled:opacity-60"
-                >
-                  {fpBusy ? <Loader2 className="h-5 w-5 animate-spin" /> : <Fingerprint className="h-5 w-5" />}
-                  تسجيل الدخول ببصمة الجهاز
-                </button>
-              </div>
-            )}
-
-            <div className="mt-6 flex items-center justify-center gap-2 text-[11px] uppercase tracking-[0.2em] text-muted-foreground">
-              <ShieldCheck className="h-3 w-3" />
-              اتصال مشفّر · بياناتك بأمان
-            </div>
-          </div>
-          <p className="mt-6 text-center text-xs text-white/60">{t("credit")}</p>
-        </div>
-      </div>
-    </div>
+      <footer className="named-login-footer"><div className="named-login-provider"><img src={mazayaAsset.url} alt="مزايا" /><p>صنع وتطوير بواسطة <b>libot</b> للبرمجيات والنظم</p></div><span className="named-login-support pr-36">الدعم الفني · <span dir="ltr">0914492424</span></span></footer>
+    </main>
   );
 }

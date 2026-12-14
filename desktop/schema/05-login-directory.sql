@@ -1,0 +1,3 @@
+CREATE OR REPLACE FUNCTION public.list_login_accounts() RETURNS TABLE(user_id uuid, full_name text, role text) LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public AS $$ SELECT p.user_id, COALESCE(NULLIF(p.full_name,''),'مستخدم'), r.role::text FROM public.profiles p JOIN public.user_roles r ON r.user_id=p.user_id WHERE r.role::text IN ('admin','cashier') AND EXISTS (SELECT 1 FROM public.login_pins l WHERE l.user_id=p.user_id) ORDER BY p.full_name,p.user_id LIMIT 200 $$;
+REVOKE ALL ON FUNCTION public.list_login_accounts() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.list_login_accounts() TO anon,authenticated,service_role;

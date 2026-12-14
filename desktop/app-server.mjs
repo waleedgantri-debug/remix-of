@@ -7,7 +7,9 @@ import { pipeline } from "node:stream/promises";
 import { pathToFileURL } from "node:url";
 import { startBackend } from "./backend/index.mjs";
 import { License } from "./license.mjs";
-import { licensePage, logoPage } from "./onboarding.mjs";
+import { licensePage, logoPage, setupSuccessPage } from "./onboarding.mjs";
+import { saveSetup } from "./setup.mjs";
+import { DesktopBackups, applyPendingRestore } from "./backup-service.mjs";
 
 // The desktop database is on this computer, so the app must never wait for an internet connection.
 const ALWAYS_ONLINE = "<script>try{Object.defineProperty(Navigator.prototype,\"onLine\",{configurable:true,get:function(){return true}})}catch(e){}</script>";
@@ -43,9 +45,10 @@ function fileResponse(file, immutable) {
   });
 }
 
-export async function startAppServer({ appDir, dataDir, port, log = console }) {
+export async function startAppServer({ appDir, dataDir, port, log = console, desktopOptions = {} }) {
   const host = `127.0.0.1:${port}`;
   const publicUrl = `http://${host}`;
+  const restored = await applyPendingRestore(dataDir);
   const backend = await startBackend({ dataDir, schemaDir: path.join(appDir, "schema"), publicUrl, log });
 
   // The app's server code reads these, exactly as it does when hosted.
@@ -64,6 +67,7 @@ export async function startAppServer({ appDir, dataDir, port, log = console }) {
   const license = new License(dataDir);
   const ctx = { waitUntil() {}, passThroughOnException() {} };
 
+  const backups = new DesktopBackups({ backend, dataDir, ...desktopOptions });
   async function respond(request) {
     const url = new URL(request.url);
     const p = url.pathname;
@@ -88,34 +92,22 @@ export async function startAppServer({ appDir, dataDir, port, log = console }) {
       return file ? fileResponse(file, true) : new Response("Not found", { status: 404 });
     }
     if (p.startsWith("/__license/") && request.method === "POST") {
-      if (p === "/__license/trial") { license.startTrial(); return go("/"); }
       if (p === "/__license/activate") {
         const form = await request.formData();
         if (!license.activate(form.get("code"))) return html(licensePage(license.status(), "الكود غلط، تأكد منه وعاود."));
         return go("/");
       }
       if (p === "/__license/logo" && license.gate() === "logo") {
-        const form = await request.formData();
-        const file = form.get("logo");
-        if (!file || typeof file === "string" || !file.size || !/^image\//.test(file.type)) return html(logoPage("اختار صورة الشعار."));
-        const ext = (file.type.split("/")[1] || "png").replace(/[^a-z0-9]/gi, "").slice(0, 5) || "png";
-        const name = `logo-${Date.now()}.${ext}`;
-        fs.mkdirSync(license.brandDir, { recursive: true });
-        fs.writeFileSync(path.join(license.brandDir, name), Buffer.from(await file.arrayBuffer()));
-        const url = `${publicUrl}/__brand/${name}`;
-        await backend.db.system(async (tx) => {
-          const r = await tx.query("UPDATE public.business_settings SET logo_url = $1, updated_at = now()", [url]);
-          if (!r.affectedRows) await tx.query("INSERT INTO public.business_settings (logo_url) VALUES ($1)", [url]);
-        });
-        license.logoSaved();
-        return go("/");
+        try { await saveSetup(await request.formData(),backend,license,publicUrl);return html(setupSuccessPage()); }
+        catch(error) {return html(logoPage(error.message));}
       }
       return go("/");
     }
     const isPage = request.method === "GET" && (request.headers.get("sec-fetch-dest") === "document" || (request.headers.get("accept") ?? "").includes("text/html"));
     const gate = license.gate();
     if (gate && isPage) return html(gate === "logo" ? logoPage() : licensePage(license.status()));
-    if (gate === "license" && !p.startsWith("/assets/") && request.headers.get("apikey") !== backend.serviceKey) return new Response("License required", { status: 402 });
+    if (gate && !p.startsWith("/assets/") && request.headers.get("apikey") !== backend.serviceKey) return new Response("License required", { status: 402 });
+    if (p.startsWith("/__desktop/")) return backups.handle(request);
     const backendResponse = await backend.handle(request);
     if (backendResponse) return backendResponse;
     if (request.method === "GET" || request.method === "HEAD") {
@@ -179,7 +171,10 @@ export async function startAppServer({ appDir, dataDir, port, log = console }) {
   return {
     url: `${publicUrl}/`,
     backend,
+    license,
+    restored,
     async close() {
+      backups.close();
       await new Promise((resolve) => server.close(() => resolve()));
       await backend.close();
     },

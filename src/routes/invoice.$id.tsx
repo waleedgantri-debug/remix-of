@@ -41,7 +41,7 @@ export const Route = createFileRoute("/invoice/$id")({
 
 type Invoice = CachedInvoice;
 
-type Settings = { business_name: string; logo_url: string | null; invoice_footer: string | null; phone: string | null; address: string | null; support_phone: string | null; invoice_design?: unknown; invoice_note?: string | null; invoice_terms?: string | null; qr_caption?: string | null };
+type Settings = { business_name: string; logo_url: string | null; invoice_footer: string | null; phone: string | null; manager_phone?: string | null; address: string | null; support_phone: string | null; invoice_design?: unknown; invoice_note?: string | null; invoice_terms?: string | null; qr_caption?: string | null };
 
 function formatPhoneList(raw: string | null | undefined): string[] {
   if (!raw) return [];
@@ -759,7 +759,7 @@ function InvoicePage() {
                   {settings?.phone && (
                     <div dir="rtl" className="whitespace-nowrap" style={{ fontSize: `${design.size_phones}px` }}>
                       <span>المكتب / </span>
-                      <span dir="ltr">{formatPhoneList(settings.phone).join(" / ")}</span>
+                      <span dir="ltr">{[...formatPhoneList(settings.phone), ...formatPhoneList(settings.manager_phone)].join(" / ")}</span>
                     </div>
                   )}
                   {settings?.support_phone && (
@@ -929,6 +929,7 @@ function InvoicePage() {
             {isFirst ? (
               <div className="invoice-footer mt-1 grid grid-cols-[1fr_auto_auto] items-end gap-3">
                 <div className="font-bold leading-relaxed text-[#1e3a8a]" style={{ fontSize: `${design.size_note}px` }}>
+                  {inv.cashier_name && <div className="mb-1 text-xs text-primary">الكاشير: {inv.cashier_name}</div>}
                   {design.show_note && (settings?.invoice_note ?? "").trim() && (
                     <>
                       <div className="font-bold">{design.note_title}</div>

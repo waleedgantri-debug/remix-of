@@ -6,7 +6,8 @@ import { toast } from "sonner";
 import { Loader2, Plus, Trash2, ShieldCheck, User as UserIcon, ScanLine } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
-import { createWorker, deleteUser, listUsers, updateUserRole, updateCanScanQr } from "@/lib/users.functions";
+import { createNamedUser, updateUserName, deleteUser, listUsers, updateUserRole, updateCanScanQr } from "@/lib/users.functions";
+import { Button } from "@/components/ui/button";
 import { fmtDate } from "@/lib/format";
 
 export const Route = createFileRoute("/users")({
@@ -20,7 +21,8 @@ function UsersPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const list = useServerFn(listUsers);
-  const create = useServerFn(createWorker);
+  const create = useServerFn(createNamedUser);
+  const rename = useServerFn(updateUserName);
   const upd = useServerFn(updateUserRole);
   const updScan = useServerFn(updateCanScanQr);
   const del = useServerFn(deleteUser);
@@ -36,9 +38,9 @@ function UsersPage() {
   });
 
   const createMut = useMutation({
-    mutationFn: (data: { email: string; password: string; full_name: string; role: "admin" | "cashier" | "packer"; can_scan_qr: boolean }) =>
+    mutationFn: (data: { pin: string; full_name: string; role: "admin" | "cashier" | "packer"; can_scan_qr: boolean }) =>
       create({ data }),
-    onSuccess: () => { toast.success(lang === "fr" ? "Créé" : "تم"); qc.invalidateQueries({ queryKey: ["users"] }); setForm({ email: "", password: "", full_name: "", role: "cashier", can_scan_qr: false }); },
+    onSuccess: () => { toast.success(lang === "fr" ? "Créé" : "تم"); qc.invalidateQueries({ queryKey: ["users"] }); setForm({ pin: "", full_name: "", role: "cashier", can_scan_qr: false }); },
     onError: (e: any) => toast.error(e.message),
   });
   const roleMut = useMutation({
@@ -57,7 +59,7 @@ function UsersPage() {
     onError: (e: any) => toast.error(e.message),
   });
 
-  const [form, setForm] = useState({ email: "", password: "", full_name: "", role: "cashier" as "admin" | "cashier" | "packer", can_scan_qr: false });
+  const [form, setForm] = useState({ pin: "", full_name: "", role: "cashier" as "admin" | "cashier" | "packer", can_scan_qr: false });
 
   if (role !== "admin") return null;
 
@@ -71,8 +73,7 @@ function UsersPage() {
         <h2 className="mb-3 flex items-center gap-2 text-lg font-semibold"><Plus className="h-4 w-4" /> {t("add_user")}</h2>
         <form onSubmit={(e) => { e.preventDefault(); createMut.mutate(form); }} className="grid gap-3 sm:grid-cols-2">
           <input required placeholder={t("full_name")} value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} className="rounded-md border bg-background px-3 py-2" />
-          <input required type="email" dir="ltr" placeholder="email@example.com" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="rounded-md border bg-background px-3 py-2" />
-          <input required type="password" minLength={6} dir="ltr" placeholder={t("password")} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} className="rounded-md border bg-background px-3 py-2" />
+          <input required type="password" minLength={6} maxLength={6} pattern="[0-9]{6}" inputMode="numeric" dir="ltr" placeholder="رمز الدخول (6 أرقام)" aria-label="رمز المستخدم الجديد" value={form.pin} onChange={(e) => setForm({ ...form, pin: e.target.value.replace(/\D/g, "").slice(0, 6) })} className="rounded-md border bg-background px-3 py-2" />
           <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as "admin" | "cashier" | "packer" })} className="rounded-md border bg-background px-3 py-2">
             <option value="cashier">{t("cashier")}</option>
             <option value="packer">عامل تجهيز</option>
@@ -82,10 +83,10 @@ function UsersPage() {
             <input type="checkbox" checked={form.can_scan_qr} onChange={(e) => setForm({ ...form, can_scan_qr: e.target.checked })} />
             <ScanLine className="h-4 w-4" /> {t("can_scan_qr")}
           </label>
-          <button disabled={createMut.isPending} className="sm:col-span-2 flex items-center justify-center gap-2 rounded-md bg-primary py-2.5 font-semibold text-primary-foreground disabled:opacity-60">
+          <Button type="submit" disabled={createMut.isPending} className="sm:col-span-2 flex items-center justify-center gap-2 rounded-md bg-primary py-2.5 font-semibold text-primary-foreground disabled:opacity-60">
             {createMut.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
             {t("add")}
-          </button>
+          </Button>
         </form>
       </section>
 
@@ -98,7 +99,7 @@ function UsersPage() {
               <thead>
                 <tr className="border-b text-start text-muted-foreground">
                   <th className="py-2 text-start">{t("name")}</th>
-                  <th className="py-2 text-start">{t("email")}</th>
+                  <th className="py-2 text-start">تعديل الاسم</th>
                   <th className="py-2 text-start">{t("role")}</th>
                   <th className="py-2 text-start">QR</th>
                   <th className="py-2 text-start">{t("date")}</th>
@@ -113,7 +114,7 @@ function UsersPage() {
                       {u.full_name || "—"}
                       {u.user_id === user?.id && <span className="text-xs text-muted-foreground">({lang === "fr" ? "vous" : "أنت"})</span>}
                     </td>
-                    <td className="py-2" dir="ltr">{u.email}</td>
+                    <td className="py-2" dir="ltr"><Button size="sm" variant="outline" onClick={async () => { const name = window.prompt("اسم المستخدم", u.full_name || ""); if (!name?.trim()) return; try { await rename({ data: { user_id: u.user_id, full_name: name.trim() } }); await qc.invalidateQueries({ queryKey: ["users"] }); toast.success("تم حفظ الاسم"); } catch(e) { toast.error(e instanceof Error ? e.message : "تعذّر الحفظ"); } }}>تعديل الاسم</Button></td>
                     <td className="py-2">
                       <select value={u.role ?? "cashier"} disabled={u.user_id === user?.id} onChange={(e) => roleMut.mutate({ user_id: u.user_id, role: e.target.value as any })} className="rounded-md border bg-background px-2 py-1">
                         <option value="cashier">{t("cashier")}</option>
@@ -137,9 +138,9 @@ function UsersPage() {
                     <td className="py-2 text-muted-foreground">{fmtDate(u.created_at, lang)}</td>
                     <td className="py-2">
                       {u.user_id !== user?.id && (
-                        <button onClick={() => { if (confirm("?")) delMut.mutate(u.user_id); }} className="rounded-md p-1.5 text-destructive hover:bg-destructive/10">
+                        <Button variant="ghost" size="icon" aria-label="حذف المستخدم" onClick={() => { if (confirm("حذف هذا الحساب؟")) delMut.mutate(u.user_id); }} className="rounded-md p-1.5 text-destructive hover:bg-destructive/10">
                           <Trash2 className="h-4 w-4" />
-                        </button>
+                        </Button>
                       )}
                     </td>
                   </tr>
