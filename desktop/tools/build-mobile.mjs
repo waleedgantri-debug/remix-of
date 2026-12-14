@@ -1,0 +1,11 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+const here = path.dirname(fileURLToPath(import.meta.url));
+const output = process.argv[2];
+if (!output) throw new Error('Specify an output HTML path outside the repository.');
+const built = await Bun.build({ entrypoints: [path.join(here, 'mobile-app.mjs')], target: 'browser', minify: true });
+if (!built.success) throw new Error('Mobile activation bundle failed.');
+const script = await built.outputs[0].text();
+const template = fs.readFileSync(path.join(here, 'mobile.html'), 'utf8');
+fs.writeFileSync(output, template.replace('/* MOBILE_SCRIPT */', script.replace(/<\/script/gi, '<\\/script')));

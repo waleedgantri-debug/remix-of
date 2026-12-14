@@ -32,3 +32,4 @@
 - Desktop full backups contain checked database snapshots, storage and brand files; restoration validates a new directory and preserves originals before replacement, and clears renderer caches only after successful restoration, so invalid imports never erase current data or resurrect stale invoices.
 - Customer Drive authorization runs in the desktop process using PKCE, loopback state verification and OS-encrypted refresh tokens; only confirmed uploads trigger app-owned backup retention, so local sales do not depend on internet.
 - Invoice creator identity is stamped from the authenticated caller and preserved by a database trigger, so edits cannot rewrite the cashier attribution.
+- The seller's mobile tool is a self-contained offline HTML bundle with a separately selected, public-key-checked PEM kept only in memory; never publish it as a customer route or embed the private key, so customer installers cannot issue licenses.
