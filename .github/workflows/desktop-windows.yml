@@ -27,8 +27,11 @@ jobs:
       - name: Install project packages
         run: bun install --frozen-lockfile
 
-      - name: Verify direct A5 invoice printing
-        run: node --test desktop/tests/printing.test.mjs
+      - name: Install desktop test packages
+        run: bun install --cwd desktop
+
+      - name: Verify Google backups and direct A5 invoice printing
+        run: node --test desktop/tests/backup-rules.test.mjs desktop/tests/printing.test.mjs
 
       - name: Build and stage the desktop app
         run: node desktop/scripts/build.mjs

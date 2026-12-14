@@ -34,3 +34,5 @@
 - Customer Drive authorization runs in the desktop process using PKCE, loopback state verification and OS-encrypted refresh tokens; only confirmed uploads trigger app-owned backup retention, so local sales do not depend on internet.
 - Invoice creator identity is stamped from the authenticated caller and preserved by a database trigger, so edits cannot rewrite the cashier attribution.
 - The seller's mobile tool is a self-contained offline HTML bundle with a separately selected, public-key-checked PEM kept only in memory; never publish it as a customer route or embed the private key, so customer installers cannot issue licenses.
+
+- Desktop Google OAuth credentials are locally entered and OS-encrypted after authorization, never embedded in source/installers, returned by status, or included in backups; both exchange and refresh use the protected credential to keep offline operation independent.
