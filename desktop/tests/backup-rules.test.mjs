@@ -5,9 +5,14 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
-import { DesktopBackups, weekDue, dayKey, decodeBackup } from '../backup-service.mjs';
+import { DesktopBackups, weekDue, dayKey, decodeBackup, safePath } from '../backup-service.mjs';
 import { License, verifyLicense } from '../license.mjs';
 const temp=()=>fs.mkdtempSync(path.join(os.tmpdir(),'mazaya-rules-'));
+test('backup paths support Windows separators without weakening traversal protection',()=>{
+ assert.equal(safePath('C:/tmp/backup-root','logos/logo.png',path.win32),'C:\\tmp\\backup-root\\logos\\logo.png');
+ assert.equal(safePath('/tmp/backup-root','logos/logo.png',path.posix),'/tmp/backup-root/logos/logo.png');
+ for(const paths of [path.win32,path.posix])for(const name of ['../outside','/outside','C:/outside','logo.png:stream','folder/../outside','folder\\outside'])assert.throws(()=>safePath('C:/tmp/backup-root',name,paths),/غير آمن/);
+});
 test('new install is locked immediately without a free trial',()=>{const dir=temp();const license=new License(dir);assert.equal(license.gate(),'license');assert.equal(license.activate('MTQ-POS-2026-LY-7781'),false);license.state.activated=true;assert.equal(license.gate(),'license');});
 test('offline activation belongs only to the signed device',()=>{const{publicKey,privateKey}=crypto.generateKeyPairSync('ed25519');const payload=Buffer.from(JSON.stringify({version:1,device:'MZY-ABCDEF-123456-ABCDEF-123456'})).toString('base64url');const code=`MZY1.${payload}.${crypto.sign(null,Buffer.from(payload),privateKey).toString('base64url')}`;assert.equal(verifyLicense(code,'MZY-ABCDEF-123456-ABCDEF-123456',publicKey),true);assert.equal(verifyLicense(code,'MZY-111111-123456-ABCDEF-123456',publicKey),false);assert.equal(verifyLicense(code+'x','MZY-ABCDEF-123456-ABCDEF-123456',publicKey),false);});
 test('weekly upload waits seven full days after last confirmed success',()=>{const last=1000;assert.equal(weekDue(last,last+7*24*60*60*1000-1),false);assert.equal(weekDue(last,last+7*24*60*60*1000),true);assert.equal(weekDue(0,last),true);});
