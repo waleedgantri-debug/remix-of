@@ -14,7 +14,7 @@ import { Toaster } from "sonner";
 import {
   Sparkles, ListOrdered, Users, LogOut, MessageSquare,
   Package, Settings, Wallet, BarChart3, Languages, FileUp, ScanFace, Bell, Activity, Shield,
-  Type,
+  ChevronDown, DatabaseBackup, KeyRound,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -26,12 +26,20 @@ import { WhatsAppSupportButton } from "@/components/WhatsAppSupport";
 
 import { LanguageProvider, useI18n } from "@/lib/i18n";
 import { supabase } from "@/integrations/supabase/client";
-import { brandLogoUrl as muroojLogo, resolveBrandLogo } from "@/lib/brand";
+import { resolveBrandLogo } from "@/lib/brand";
 import { mergeInvoiceDesign, type InvoiceDesign, DEFAULT_INVOICE_DESIGN } from "@/lib/invoiceDesign";
 import { cacheBusinessSettings, getCachedBusinessSettings } from "@/lib/offline-db";
 import { startOfflineSync } from "@/lib/offline-sync";
 import { useBusinessIdentity } from "@/lib/business-identity";
 import { PageLoading, PageLoadingIndicator } from "@/components/PageLoading";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 function NotFoundComponent() {
   return (
@@ -105,36 +113,43 @@ function RootShell({ children }: { children: React.ReactNode }) {
   );
 }
 
-function LangSwitch() {
+function LanguageControls() {
   const { lang, setLang } = useI18n();
   return (
-    <div className="flex items-center gap-1 rounded-lg bg-white/10 p-0.5 text-xs ring-1 ring-white/15 backdrop-blur">
-      <Languages className="mx-1 h-3.5 w-3.5 text-white/70" />
-      <button
-        onClick={() => setLang("ar")}
-        className={`rounded-md px-2 py-1 transition ${lang === "ar" ? "bg-white text-primary shadow-sm" : "text-white/80 hover:bg-white/10"}`}
-      >ع</button>
-      <button
-        onClick={() => setLang("fr")}
-        className={`rounded-md px-2 py-1 transition ${lang === "fr" ? "bg-white text-primary shadow-sm" : "text-white/80 hover:bg-white/10"}`}
-      >Fr</button>
+    <div className="flex items-center justify-between gap-3 px-2 py-2 text-sm">
+      <span className="flex items-center gap-2 font-medium">
+        <Languages className="h-4 w-4 text-primary" /> اللغة
+      </span>
+      <div className="flex rounded-lg bg-muted p-1">
+        <button
+          type="button"
+          aria-pressed={lang === "ar"}
+          onClick={() => setLang("ar")}
+          className={`rounded-md px-3 py-1 text-xs font-bold transition ${lang === "ar" ? "bg-card text-primary shadow-sm" : "text-muted-foreground"}`}
+        >العربية</button>
+        <button
+          type="button"
+          aria-pressed={lang === "fr"}
+          onClick={() => setLang("fr")}
+          className={`rounded-md px-3 py-1 text-xs font-bold transition ${lang === "fr" ? "bg-card text-primary shadow-sm" : "text-muted-foreground"}`}
+        >Français</button>
+      </div>
     </div>
   );
 }
 
 function Header() {
-  const { user, role, fullName, canScanQr, signOut } = useAuth();
+  const { user, role, fullName, signOut } = useAuth();
   const { t } = useI18n();
   const navigate = useNavigate();
-  const [brand, setBrand] = useState<{ name: string; logo: string | null; address: string | null; phone: string | null; settingsId: string | null }>({ name: "المتألق الأولى لغسيل السجاد", logo: null, address: null, phone: null, settingsId: null });
+  const [brand, setBrand] = useState<{ name: string; logo: string | null; address: string | null; phone: string | null }>({ name: "المتألق الأولى لغسيل السجاد", logo: null, address: null, phone: null });
   const [design, setDesign] = useState<InvoiceDesign>(DEFAULT_INVOICE_DESIGN);
-  const [showSize, setShowSize] = useState(false);
 
   useEffect(() => {
     let active = true;
     const applySettings = (data: any) => {
       if (!active || !data) return;
-      setBrand({ name: data.business_name, logo: data.logo_url ?? null, address: data.address ?? null, phone: data.phone ?? null, settingsId: data.id });
+      setBrand({ name: data.business_name, logo: data.logo_url ?? null, address: data.address ?? null, phone: data.phone ?? null });
       setDesign(mergeInvoiceDesign(data.invoice_design));
     };
     void getCachedBusinessSettings().then(applySettings);
@@ -148,180 +163,174 @@ function Header() {
     return () => { active = false; window.removeEventListener("business-settings-updated", handleUpdate); };
   }, []);
 
-  const adjustHeaderSize = async (delta: number) => {
-    if (!brand.settingsId) return;
-    const next = Math.min(30, Math.max(8, (design.header_contact_size || 11) + delta));
-    const newDesign = { ...design, header_contact_size: next };
-    setDesign(newDesign);
-    await supabase.from("business_settings").update({ invoice_design: newDesign }).eq("id", brand.settingsId);
-  };
-
-  // Worker scan removed — kept variable for backward refs
-  void canScanQr;
-
+  const displayName = fullName || user?.email || "مستخدم";
+  const avatarLetter = displayName.trim().charAt(0) || "م";
   const navLink =
-    "group flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-white/85 ring-1 ring-white/15 backdrop-blur transition hover:bg-white/20 hover:text-white";
-  const activeNav = { className: "bg-white text-primary shadow-glow ring-1 ring-white/40 hover:bg-white hover:text-primary" };
+    "group flex min-h-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-white/10 px-2.5 py-2 text-xs font-semibold text-white/85 ring-1 ring-white/20 backdrop-blur transition hover:bg-white/20 hover:text-white xl:px-3 xl:text-sm";
+  const activeNav = { className: "bg-white text-primary shadow-sm ring-white hover:bg-white hover:text-primary" };
+  const managementLinks = [
+    { to: "/products", label: t("nav_products"), icon: Package },
+    { to: "/sms", label: "رسائل SMS", icon: MessageSquare },
+    { to: "/manager", label: "حارس المدير", icon: Shield },
+    { to: "/users", label: t("nav_users"), icon: Users },
+    { to: "/import", label: t("nav_import"), icon: FileUp },
+    { to: "/settings/backup", label: "النسخ الاحتياطي", icon: DatabaseBackup },
+    { to: "/health", label: "صحة النظام", icon: Activity },
+    { to: "/settings/invoice", label: "إعدادات النشاط والفاتورة", icon: Settings },
+    { to: "/settings/security", label: "رموز الدخول وكلمات المرور", icon: KeyRound },
+  ] as const;
 
   return (
     <header className="no-print sticky top-0 z-40 bg-gradient-primary text-white shadow-luxe">
-      <div className="absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-white/30 to-transparent" />
-      <div className="container mx-auto space-y-2.5 px-4 py-3">
-        {/* Row 1: brand (right) + notifications (left) */}
-        <div className="flex items-center justify-between gap-3">
-          <Link to="/" className="flex min-w-0 flex-1 items-center gap-2.5">
-            <div className="grid h-10 w-10 shrink-0 place-items-center sm:h-12 sm:w-12">
-              <img src={resolveBrandLogo(brand.logo)} alt={brand.name} width={48} height={48} className="h-full w-full object-contain" />
+      <div className="absolute inset-x-0 bottom-0 h-px bg-linear-to-r from-transparent via-white/30 to-transparent" />
+      <div className="container mx-auto px-3 py-2.5 sm:px-4">
+        <div className="flex min-w-0 items-center justify-between gap-2 xl:gap-4">
+          <Link to="/" title={brand.name} className="flex min-w-0 max-w-40 items-center gap-2.5 sm:max-w-64 lg:w-52 lg:shrink-0 xl:w-64">
+            <div className="grid h-10 w-10 shrink-0 place-items-center sm:h-11 sm:w-11">
+              <img src={resolveBrandLogo(brand.logo)} alt={brand.name} width={44} height={44} className="h-full w-full object-contain" />
             </div>
             <div className="min-w-0 leading-tight">
-              <div className="font-display text-base font-bold tracking-tight text-white sm:text-lg">{brand.name}</div>
+              <div className="truncate font-display text-sm font-bold tracking-tight text-white sm:text-base xl:text-lg">{brand.name}</div>
               {(brand.address || brand.phone) && (
                 <div
-                  className="hidden items-center gap-2 text-white/80 sm:flex"
+                  className="hidden items-center gap-2 overflow-hidden whitespace-nowrap text-white/75 md:flex"
                   style={{ fontSize: `${design.header_contact_size}px`, lineHeight: 1.4 }}
                 >
-                  {brand.address && <span>{brand.address}</span>}
-                  {brand.address && brand.phone && <span className="text-white/40">|</span>}
-                  {brand.phone && <span dir="ltr">{brand.phone}</span>}
+                  {brand.address && <span className="truncate">{brand.address}</span>}
+                  {brand.address && brand.phone && <span className="shrink-0 text-white/40">·</span>}
+                  {brand.phone && <span className="shrink-0" dir="ltr">{brand.phone}</span>}
                 </div>
               )}
             </div>
           </Link>
 
-          <div className="flex items-center gap-2">
+          <nav aria-label="التنقل الرئيسي" className="hidden min-w-0 flex-1 items-center justify-center gap-1 lg:flex xl:gap-2">
+            <Link to="/" activeOptions={{ exact: true }} activeProps={activeNav} className={navLink}>
+              <Sparkles className="h-4 w-4 shrink-0" /> الكاشير
+            </Link>
+            <Link to="/orders" activeProps={activeNav} className={navLink}>
+              <ListOrdered className="h-4 w-4 shrink-0" /> {t("nav_invoices")}
+            </Link>
             {role === "admin" && (
-              <div className="relative">
+              <>
+                <Link to="/payroll" activeProps={activeNav} className={navLink}>
+                  <Wallet className="h-4 w-4 shrink-0" /> المصروفات
+                </Link>
+                <Link to="/stats" activeProps={activeNav} className={navLink}>
+                  <BarChart3 className="h-4 w-4 shrink-0" /> {t("nav_stats")}
+                </Link>
+              </>
+            )}
+          </nav>
+
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
                 <button
                   type="button"
-                  onClick={() => setShowSize((s) => !s)}
-                  title="حجم خط العنوان والهاتف"
-                  className="grid h-9 w-9 place-items-center rounded-full bg-white/10 text-white ring-1 ring-white/15 backdrop-blur transition hover:bg-white/20"
+                  aria-label={role === "admin" ? "الإدارة والتهيئة" : "التنقل وأدوات النظام"}
+                  className={`${navLink} data-[state=open]:bg-white data-[state=open]:text-primary`}
                 >
-                  <Type className="h-4 w-4" />
+                  <Settings className="h-4 w-4 shrink-0" />
+                  <span className="hidden xl:inline">{role === "admin" ? "الإدارة والتهيئة" : "القائمة"}</span>
+                  <ChevronDown className="hidden h-3.5 w-3.5 shrink-0 sm:block" />
                 </button>
-                {showSize && (
-                  <div
-                    className="absolute left-0 top-full z-50 mt-2 w-56 rounded-xl border bg-card p-3 text-foreground shadow-xl ring-1 ring-border"
-                    onMouseLeave={() => setShowSize(false)}
-                  >
-                    <div className="mb-2 flex items-center justify-between text-sm font-medium">
-                      <span>حجم خط العنوان والهاتف</span>
-                      <span className="tabular-nums text-muted-foreground">{design.header_contact_size}px</span>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" sideOffset={10} className="w-72 rounded-xl p-2 shadow-xl">
+                <DropdownMenuLabel className="text-xs text-muted-foreground lg:hidden">التنقل الرئيسي</DropdownMenuLabel>
+                <div className="space-y-1 lg:hidden">
+                  <DropdownMenuItem asChild>
+                    <Link to="/" className="min-h-11 cursor-pointer rounded-lg px-3 py-2">
+                      <Sparkles /> الكاشير
+                    </Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem asChild>
+                    <Link to="/orders" className="min-h-11 cursor-pointer rounded-lg px-3 py-2">
+                      <ListOrdered /> {t("nav_invoices")}
+                    </Link>
+                  </DropdownMenuItem>
+                  {role === "admin" && (
+                    <>
+                      <DropdownMenuItem asChild>
+                        <Link to="/payroll" className="min-h-11 cursor-pointer rounded-lg px-3 py-2">
+                          <Wallet /> {t("nav_payroll")}
+                        </Link>
+                      </DropdownMenuItem>
+                      <DropdownMenuItem asChild>
+                        <Link to="/stats" className="min-h-11 cursor-pointer rounded-lg px-3 py-2">
+                          <BarChart3 /> {t("nav_stats")}
+                        </Link>
+                      </DropdownMenuItem>
+                    </>
+                  )}
+                </div>
+                <DropdownMenuSeparator className="lg:hidden" />
+                {role === "admin" && (
+                  <>
+                    <DropdownMenuLabel className="text-xs text-muted-foreground">الإدارة والتهيئة</DropdownMenuLabel>
+                    <div className="space-y-1">
+                      {managementLinks.map((item) => {
+                        const Icon = item.icon;
+                        return (
+                          <DropdownMenuItem asChild key={item.to}>
+                            <Link to={item.to} className="min-h-11 cursor-pointer rounded-lg px-3 py-2">
+                              <Icon /> {item.label}
+                            </Link>
+                          </DropdownMenuItem>
+                        );
+                      })}
                     </div>
-                    <input
-                      type="range"
-                      min={8}
-                      max={30}
-                      step={1}
-                      value={design.header_contact_size}
-                      onChange={(e) => adjustHeaderSize(parseInt(e.target.value, 10) - design.header_contact_size)}
-                      className="w-full accent-primary"
-                    />
-                    <div className="mt-2 flex justify-end gap-2">
-                      <button
-                        onClick={() => adjustHeaderSize(-1)}
-                        className="grid h-8 w-8 place-items-center rounded-md border text-lg hover:bg-accent"
-                      >-</button>
-                      <button
-                        onClick={() => adjustHeaderSize(1)}
-                        className="grid h-8 w-8 place-items-center rounded-md border text-lg hover:bg-accent"
-                      >+</button>
-                    </div>
-                  </div>
+                    <DropdownMenuSeparator />
+                  </>
                 )}
-              </div>
-            )}
-            <button
-              type="button"
-              title="إشعارات"
-              className="hidden items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-xs text-white ring-1 ring-white/15 backdrop-blur transition hover:bg-white/20 sm:flex"
-            >
-              <span>إشعارات</span>
-            </button>
+                <DropdownMenuItem asChild>
+                  <Link to="/settings/face" className="min-h-11 cursor-pointer rounded-lg px-3 py-2">
+                    <ScanFace /> تسجيل الدخول ببصمة الجهاز
+                  </Link>
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel className="text-xs text-muted-foreground">أدوات النظام</DropdownMenuLabel>
+                <div className="grid gap-2 rounded-lg bg-muted/50 p-2 [&_button]:w-full [&_button]:justify-center">
+                  <SyncStatusBadge />
+                  <InstallPwaButton />
+                </div>
+                <LanguageControls />
+              </DropdownMenuContent>
+            </DropdownMenu>
+
             <button
               type="button"
               title="الإشعارات"
-              className="grid h-9 w-9 place-items-center rounded-full bg-white/10 text-white ring-1 ring-white/15 backdrop-blur transition hover:bg-white/20"
+              aria-label="الإشعارات"
+              className="hidden h-10 w-10 shrink-0 place-items-center rounded-full bg-white/10 text-white ring-1 ring-white/20 transition hover:bg-white/20 sm:grid"
             >
               <Bell className="h-4 w-4" />
             </button>
+
+            <Link
+              to="/settings/face"
+              title="إعدادات بصمة الجهاز"
+              className="flex min-h-11 shrink-0 items-center gap-2 rounded-full bg-white/10 p-1 ring-1 ring-white/20 transition hover:bg-white/20 xl:pe-3"
+            >
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white text-base font-black text-primary">{avatarLetter}</span>
+              <span className="hidden min-w-0 leading-tight xl:block">
+                <span className="block max-w-24 truncate text-xs font-bold text-white">{displayName}</span>
+                <span className="block text-[10px] text-white/65">{role === "admin" ? t("admin") : t("cashier")}</span>
+              </span>
+            </Link>
+
+            <div className="hidden md:block"><FullscreenButton /></div>
+            <button
+              type="button"
+              title={t("logout")}
+              aria-label={t("logout")}
+              onClick={async () => { await signOut(); navigate({ to: "/login" }); }}
+              className="flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-full bg-white/10 px-3 text-xs font-semibold text-white ring-1 ring-white/20 transition hover:bg-white/20"
+            >
+              <LogOut className="h-4 w-4" /> <span className="hidden xl:inline">{t("logout")}</span>
+            </button>
           </div>
         </div>
-
-        {/* Row 2: navigation pills — single scrollable row */}
-        <nav className="-mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-1 text-sm font-medium [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          <Link to="/" activeOptions={{ exact: true }} activeProps={activeNav} className={`${navLink} shrink-0`}>
-            <Sparkles className="h-4 w-4" /> {t("nav_cashier")}
-          </Link>
-          <Link to="/orders" activeProps={activeNav} className={`${navLink} shrink-0`}>
-            <ListOrdered className="h-4 w-4" /> {t("nav_invoices")}
-          </Link>
-          {role === "admin" && (
-            <Link to="/sms" activeProps={activeNav} className={`${navLink} shrink-0`}>
-              <MessageSquare className="h-4 w-4" /> رسائل SMS
-            </Link>
-          )}
-          {/* Worker scan disabled — invoices auto-mark ready after configured days */}
-          {role === "admin" && (
-            <>
-              <Link to="/products" activeProps={activeNav} className={`${navLink} shrink-0`}>
-                <Package className="h-4 w-4" /> {t("nav_products")}
-              </Link>
-              <Link to="/payroll" activeProps={activeNav} className={`${navLink} shrink-0`}>
-                <Wallet className="h-4 w-4" /> {t("nav_payroll")}
-              </Link>
-              <Link to="/stats" activeProps={activeNav} className={`${navLink} shrink-0`}>
-                <BarChart3 className="h-4 w-4" /> {t("nav_stats")}
-              </Link>
-              <Link to="/manager" activeProps={activeNav} className={`${navLink} shrink-0`}>
-                <Shield className="h-4 w-4" /> حارس المدير
-              </Link>
-              <Link to="/health" activeProps={activeNav} className={`${navLink} shrink-0`}>
-                <Activity className="h-4 w-4" /> صحة النظام
-              </Link>
-              <Link to="/users" activeProps={activeNav} className={`${navLink} shrink-0`}>
-                <Users className="h-4 w-4" /> {t("nav_users")}
-              </Link>
-              <Link to="/import" activeProps={activeNav} className={`${navLink} shrink-0`}>
-                <FileUp className="h-4 w-4" /> {t("nav_import")}
-              </Link>
-              <Link to="/settings/invoice" activeProps={activeNav} className={`${navLink} shrink-0`}>
-                <Settings className="h-4 w-4" /> {t("nav_settings")}
-              </Link>
-            </>
-          )}
-        </nav>
-
-        {/* Row 3: user info + tools */}
-        {user && (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2.5">
-            <div className="flex min-w-0 items-center gap-2">
-              <Link
-                to="/settings/face"
-                title="تسجيل الدخول بالوجه"
-                className="grid h-9 w-9 place-items-center rounded-full bg-white/10 ring-2 ring-white/30 transition hover:bg-white/20"
-              >
-                <ScanFace className="h-4 w-4 text-white" />
-              </Link>
-              <div className="min-w-0 leading-tight">
-                <div className="max-w-32 truncate text-sm font-medium text-white sm:max-w-none">{fullName || user.email}</div>
-                <div className="text-[10px] uppercase tracking-wider text-white/60">{role === "admin" ? t("admin") : t("cashier")}</div>
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center justify-end gap-1.5">
-              <button
-                onClick={async () => { await signOut(); navigate({ to: "/login" }); }}
-                className="flex items-center gap-1 rounded-full bg-white/10 px-3 py-1.5 text-xs text-white ring-1 ring-white/15 transition hover:bg-white/20"
-              >
-                <LogOut className="h-3.5 w-3.5" /> <span className="hidden sm:inline">{t("logout")}</span>
-              </button>
-              <SyncStatusBadge />
-              <LangSwitch />
-              <FullscreenButton />
-              <InstallPwaButton />
-            </div>
-          </div>
-        )}
       </div>
     </header>
   );

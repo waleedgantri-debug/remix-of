@@ -18,7 +18,8 @@ export function FullscreenButton() {
     <button
       onClick={toggle}
       title={isFs ? "خروج من ملء الشاشة" : "ملء الشاشة"}
-      className="flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1.5 text-xs text-white ring-1 ring-white/15 transition hover:bg-white/20"
+      aria-label={isFs ? "خروج من ملء الشاشة" : "ملء الشاشة"}
+      className="grid h-10 w-10 place-items-center rounded-full bg-white/10 p-0 text-white ring-1 ring-white/20 transition hover:bg-white/20"
     >
       {isFs ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
     </button>
