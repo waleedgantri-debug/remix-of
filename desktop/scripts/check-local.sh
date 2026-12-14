@@ -8,7 +8,7 @@ mkdir -p "$WORK"
 if [ "${1:-}" != "--skip-build" ] || [ ! -f "$STAGE/dist/server/index.mjs" ]; then
   DESKTOP_STAGE="$STAGE" node desktop/scripts/build.mjs > "$WORK/build.log" 2>&1 || { tail -30 "$WORK/build.log"; exit 1; }
 else
-  cp -r desktop/backend desktop/app-server.mjs desktop/license.mjs desktop/onboarding.mjs desktop/license-public.mjs desktop/brand.mjs desktop/setup.mjs desktop/backup-service.mjs desktop/drive-config.mjs desktop/schema desktop/main.cjs "$STAGE/"
+  cp -r desktop/backend desktop/app-server.mjs desktop/license.mjs desktop/onboarding.mjs desktop/license-public.mjs desktop/brand.mjs desktop/setup.mjs desktop/backup-service.mjs desktop/drive-config.mjs desktop/schema desktop/main.cjs desktop/preload.cjs desktop/printing.cjs "$STAGE/"
 fi
 rm -rf "$WORK/data"
 node desktop/scripts/serve-local.mjs "$STAGE" "$WORK/data" > "$WORK/serve.log" 2>&1 &
@@ -22,6 +22,7 @@ STATUS=0
 mkdir -p "$STAGE/tests"
 cp desktop/tests/*.test.mjs "$STAGE/tests/"
 node --test "$STAGE/tests/backup-rules.test.mjs" || STATUS=1
+node --test "$STAGE/tests/printing.test.mjs" || STATUS=1
 for t in desktop/tests/*.py; do
   echo "== $t"
   TEST_LOG="$WORK/$(basename "$t").log"

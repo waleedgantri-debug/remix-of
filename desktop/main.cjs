@@ -1,7 +1,10 @@
 // Windows desktop shell: starts the local server and database, then opens the app in its own window.
-const { app, BrowserWindow, Menu, dialog, shell, safeStorage, screen } = require("electron");
+const { app, BrowserWindow, Menu, dialog, shell, safeStorage, screen, ipcMain } = require("electron");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
+const { registerInvoicePrinting } = require("./printing.cjs");
+
+registerInvoicePrinting(ipcMain, dialog);
 
 const PORT = 47821; // fixed so saved browser data (drafts, cache, session) always stays with the app
 const APP_NAME = "المتألق الأولى";
@@ -64,7 +67,7 @@ async function createWindow() {
     autoHideMenuBar: true,
     backgroundColor: "#ffffff",
     icon: path.join(__dirname, "build", "icon.png"),
-    webPreferences: { contextIsolation: true, nodeIntegration: false, spellcheck: false },
+    webPreferences: { contextIsolation: true, nodeIntegration: false, spellcheck: false, preload: path.join(__dirname, "preload.cjs") },
   });
   const frame = () => {
     const stage = appServer.license.gate();

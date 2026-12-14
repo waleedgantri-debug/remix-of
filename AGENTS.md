@@ -13,6 +13,7 @@
 - Operational resets persist `business_settings.invoice_reset_at`; clear old local invoices/queue/drafts/pools/confirmation requests once per generation and reject pre-reset inserts in the database to prevent stale invoices returning.
 
 ## Windows desktop app (`desktop/`)
+- Invoice-only silent printing is bridged by the isolated Electron preload to a main-process handler restricted to the local top-level invoice page; this preserves web printing and keeps database writes separate from printer failures.
 - The desktop app runs the same web build; only `desktop/scripts/build.mjs` points it at the local backend and mirrors outside resources (fonts, logo assets) so screens and flows stay identical to the web system.
 - The local backend (`desktop/backend`) speaks the same REST/auth/storage/realtime protocols as Lovable Cloud on 127.0.0.1:47821, backed by on-disk Postgres (PGlite), so ordinary business screens share the web code; only backup settings detect the local controller.
 - `desktop/schema/02-public.sql` is generated from the cloud catalog by `desktop/scripts/extract-schema.py`; regenerate it after every database migration and add new desktop-only SQL as a new numbered file, because applied files never re-run on installed copies.
