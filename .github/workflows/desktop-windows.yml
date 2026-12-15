@@ -41,6 +41,13 @@ jobs:
       - name: Create the Windows installer (.exe)
         run: npx --yes electron-builder@26.18.0 --win nsis --x64 --projectDir "${{ runner.temp }}\stage" --publish never
 
+      - name: Keep a copy of the installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: Mutaaliq-POS-Setup
+          path: ${{ runner.temp }}\stage\release\*.exe
+          if-no-files-found: error
+
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
