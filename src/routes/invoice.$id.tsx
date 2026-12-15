@@ -6,7 +6,7 @@ import { Printer, Tag, Loader2, CheckCircle, XCircle, PackageCheck, Trash2, Penc
 import { toast } from "sonner";
 import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
-import { brandLogoUrl as muroojLogo } from "@/lib/brand";
+import { resolveBrandLogo } from "@/lib/brand";
 import { fmtJOD, fmtNum, fmtDate } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { mergeInvoiceDesign } from "@/lib/invoiceDesign";
@@ -745,7 +745,7 @@ function InvoicePage() {
             <div className="flex items-center justify-between gap-3 border-b-2 border-[#1e3a8a] pb-1">
               {/* Right: brand + logo */}
               <div className="flex items-center gap-3 text-right">
-                {design.show_logo && <img src={muroojLogo} alt="شعار" width={64} height={64} className="h-16 w-16 shrink-0 object-contain" />}
+                {design.show_logo && <img src={resolveBrandLogo(settings?.logo_url)} alt="شعار" width={64} height={64} className="h-16 w-16 shrink-0 object-contain" />}
                 <div>
                   <div className="font-extrabold text-[#1e3a8a]" style={{ fontSize: `${design.size_brand}px` }}>
                     {settings?.business_name ?? "المتألق الأولى"}
