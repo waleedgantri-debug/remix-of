@@ -12,6 +12,7 @@ async def main():
     WORK.mkdir(parents=True,exist_ok=True);SHOTS.mkdir(exist_ok=True)
     if DATA.exists():shutil.rmtree(DATA)
     shutil.copytree('/tmp/mutaaliq-desktop-check/data',DATA)
+    (DATA/'backup-preferences.json').unlink(missing_ok=True)
     async def start():
         log_path=WORK/'server.log'
         previous=log_path.stat().st_size if log_path.exists() else 0
