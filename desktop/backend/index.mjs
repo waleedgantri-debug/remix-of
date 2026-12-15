@@ -152,6 +152,7 @@ export async function startBackend({ dataDir, schemaDir, publicUrl, log = consol
   const serviceClaims = { role: "service_role" };
   const jobs = [];
   const runJob = async (name, sql) => {
+    if (fs.existsSync(path.join(dataDir,"pending-delete.json"))) return;
     try {
       await db.asRole(serviceClaims, (tx) => tx.query(sql));
     } catch (error) {
@@ -179,7 +180,7 @@ export async function startBackend({ dataDir, schemaDir, publicUrl, log = consol
       backupRunning = false;
     }
   };
-  if (!backups.latest()) void backupNow("first-start");
+  if (!backups.latest()) await backupNow("first-start");
   jobs.push(setInterval(() => { if (dirty) void backupNow("auto"); }, 10 * 60 * 1000));
   jobs.push(setInterval(() => { if (dirty) void db.pg.exec("CHECKPOINT").catch(() => undefined); }, 60 * 1000));
 

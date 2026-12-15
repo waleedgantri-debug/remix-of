@@ -13,16 +13,16 @@ async def main():
     if DATA.exists():shutil.rmtree(DATA)
     shutil.copytree('/tmp/mutaaliq-desktop-check/data',DATA)
     async def start():
-        log=open(WORK/'server.log','a')
-        proc=subprocess.Popen(['node','desktop/scripts/serve-local.mjs',str(STAGE),str(DATA)],stdout=log,stderr=log)
-        for _ in range(120):
-            if proc.poll() is not None:raise RuntimeError('Local reset server failed')
-            try:
-                import urllib.request
-                with urllib.request.urlopen(BASE+'/__desktop/available',timeout=1) as res:
-                    if res.status==200:return proc
-            except Exception:await asyncio.sleep(.25)
-        raise RuntimeError('Local server did not become ready')
+        log_path=WORK/'server.log'
+        previous=log_path.stat().st_size if log_path.exists() else 0
+        log=open(log_path,'a')
+        proc=subprocess.Popen(['node','desktop/scripts/serve-reset-check.mjs',str(STAGE),str(DATA)],stdout=log,stderr=log)
+        for _ in range(180):
+            if proc.poll() is not None:raise RuntimeError('Local reset server failed: '+log_path.read_text()[previous:])
+            if 'ready http://' in log_path.read_text()[previous:]:return proc
+            await asyncio.sleep(.25)
+        proc.terminate();proc.wait(timeout=30)
+        raise RuntimeError('Local server did not become ready: '+log_path.read_text()[previous:])
     proc=await start()
     try:
         async with async_playwright() as p:
@@ -58,6 +58,14 @@ async def main():
             await code.fill('0000000000');await expect(button).to_be_enabled()
             page.on('dialog',lambda dialog:dialog.accept())
             await button.click()
+            await expect(page.get_by_text('ارفع نسخة من النسخ الاحتياطية على Google Drive، بعدها احذف',exact=False).first).to_be_visible()
+            assert not (DATA/'pending-delete.json').exists()
+            await page.goto(BASE+'/settings/backup')
+            await page.get_by_role('button',name='رفع نسخة الآن',exact=True).click()
+            await expect(page.get_by_text('تم بنجاح',exact=True).first).to_be_visible()
+            await page.goto(BASE+'/settings/security')
+            await page.get_by_label('رمز تأكيد الحذف').fill('0000000000')
+            await page.get_by_role('button',name='حذف جميع البيانات',exact=True).click()
             await expect(page.get_by_role('button',name='إعادة التشغيل وإكمال الحذف')).to_be_visible()
             await page.screenshot(path=str(SHOTS/'full-reset-confirmed.png'))
             # No changes may be made after staging a reset.
@@ -67,6 +75,10 @@ async def main():
             assert (DATA/'pgdata').exists()
             proc.terminate();proc.wait(timeout=30)
             proc=await start()
+            await context.close()
+            context=await browser.new_context()
+            page=await context.new_page()
+            page.on('pageerror',lambda e:errors.append(str(e)))
             await page.goto(BASE+'/')
             await expect(page.get_by_role('heading',name='تهيئة بيانات النشاط')).to_be_visible()
             new=json.loads((DATA/'license.json').read_text());assert old['code']==new['code'];assert not new.get('logoDone')
