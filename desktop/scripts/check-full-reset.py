@@ -19,9 +19,10 @@ async def main():
             if proc.poll() is not None:raise RuntimeError('Local reset server failed')
             try:
                 import urllib.request
-                with urllib.request.urlopen(BASE+'/__desktop/available',timeout=1) as res:
+                with urllib.request.urlopen(BASE+'/',timeout=1) as res:
                     if res.status==200:return proc
             except Exception:await asyncio.sleep(.25)
+        proc.terminate();proc.wait(timeout=30)
         raise RuntimeError('Local server did not become ready')
     proc=await start()
     try:

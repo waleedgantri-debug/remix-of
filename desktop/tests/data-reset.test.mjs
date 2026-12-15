@@ -21,11 +21,11 @@ test('reset is staged without changing active data and executes only on restart'
  const result=await prepareFullReset({...f,confirmation:RESET_CONFIRMATION});assert.equal(result.restartRequired,true);assert.equal(f.count(),1);assert.equal(fs.readFileSync(path.join(f.dataDir,'pgdata','invoice'),'utf8'),'saved-invoice');
 });
 test('full reset removes database, accounts, settings and files from active paths but preserves device license and backups',async()=>{
- const f=fixture();for(const name of ['pgdata','files','brand']){fs.mkdirSync(path.join(f.dataDir,name));fs.writeFileSync(path.join(f.dataDir,name,'original'),'customer-data');}
+ const f=fixture();for(const name of ['pgdata','files','brand','backups']){fs.mkdirSync(path.join(f.dataDir,name));fs.writeFileSync(path.join(f.dataDir,name,'original'),'customer-data');}
  for(const name of ['secrets.json','backup-preferences.json'])fs.writeFileSync(path.join(f.dataDir,name),'old-settings');
  const license={code:'device-bound-signature',activatedAt:123,logoDone:true};fs.writeFileSync(path.join(f.dataDir,'license.json'),JSON.stringify(license));fs.writeFileSync(path.join(f.dataDir,'device-id'),'same-device');
  await prepareFullReset({...f,confirmation:RESET_CONFIRMATION});assert.equal(applyPendingReset(f.dataDir),true);
- for(const name of ['pgdata','files','brand','secrets.json','backup-preferences.json'])assert.equal(fs.existsSync(path.join(f.dataDir,name)),false);
+ for(const name of ['pgdata','files','brand','secrets.json','backup-preferences.json','backups'])assert.equal(fs.existsSync(path.join(f.dataDir,name)),false);
  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(f.dataDir,'license.json'),'utf8')),{code:license.code,activatedAt:123});assert.equal(fs.readFileSync(path.join(f.dataDir,'device-id'),'utf8'),'same-device');assert.equal(fs.readFileSync(path.join(f.dataDir,'full-backups','safety.mzy'),'utf8'),'checked-backup');assert.equal(applyPendingReset(f.dataDir),false);
  const preserved=fs.readdirSync(f.dataDir).find(name=>name.startsWith('before-delete-'));assert.ok(preserved);assert.equal(fs.readFileSync(path.join(f.dataDir,preserved,'pgdata','original'),'utf8'),'customer-data');
 });

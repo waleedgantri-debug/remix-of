@@ -179,7 +179,7 @@ export async function startBackend({ dataDir, schemaDir, publicUrl, log = consol
       backupRunning = false;
     }
   };
-  if (!backups.latest()) void backupNow("first-start");
+  if (!backups.latest()) await backupNow("first-start");
   jobs.push(setInterval(() => { if (dirty) void backupNow("auto"); }, 10 * 60 * 1000));
   jobs.push(setInterval(() => { if (dirty) void db.pg.exec("CHECKPOINT").catch(() => undefined); }, 60 * 1000));
 

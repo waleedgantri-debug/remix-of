@@ -27,7 +27,7 @@ export function applyPendingReset(dataDir) {
   fs.mkdirSync(preserved);
   const moved=[];
   try {
-    for(const name of ['pgdata','files','brand','secrets.json','backup-preferences.json']) {
+    for(const name of ['pgdata','files','brand','secrets.json','backup-preferences.json','backups']) {
       const source=path.join(dataDir,name);
       if(fs.existsSync(source)){fs.renameSync(source,path.join(preserved,name));moved.push(name);}
     }
