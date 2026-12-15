@@ -3,6 +3,7 @@ const { app, BrowserWindow, Menu, dialog, shell, safeStorage, screen, ipcMain } 
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { registerInvoicePrinting } = require("./printing.cjs");
+const { launchDesktop } = require("./startup.cjs");
 
 registerInvoicePrinting(ipcMain, dialog);
 
@@ -56,7 +57,7 @@ function buildMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
-async function createWindow() {
+function createWindow() {
   const win = new BrowserWindow({
     width: 1366,
     height: 860,
@@ -70,6 +71,7 @@ async function createWindow() {
     webPreferences: { contextIsolation: true, nodeIntegration: false, spellcheck: false, preload: path.join(__dirname, "preload.cjs") },
   });
   const frame = () => {
+    if (!appServer || win.isDestroyed()) return;
     const stage = appServer.license.gate();
     if (!stage) { win.setMinimumSize(1024, 680); win.maximize(); return; }
     const area = screen.getPrimaryDisplay().workAreaSize;
@@ -79,13 +81,12 @@ async function createWindow() {
     win.center();
   };
   win.webContents.on("did-finish-load", frame);
-  win.once("ready-to-show", () => { frame(); win.show(); });
-  if (appServer.restored) {
-    await win.webContents.session.clearStorageData({ storages: ["indexdb", "localstorage", "cachestorage", "serviceworkers"] });
-    appServer.cacheCleared();
-  }
-  win.loadURL(appServer.url);
-  return win;
+  const visible = new Promise((resolve, reject) => {
+    win.once("ready-to-show", () => { win.show(); resolve(); });
+    win.once("closed", resolve);
+    win.loadFile(path.join(__dirname, "startup.html")).catch(reject);
+  });
+  return { win, visible };
 }
 
 app.on("web-contents-created", (_event, contents) => {
@@ -108,9 +109,10 @@ app.on("web-contents-created", (_event, contents) => {
 app.on("window-all-closed", () => app.quit());
 
 app.on("before-quit", (event) => {
-  if (quitting || !appServer) return;
-  event.preventDefault();
+  if (quitting) return;
   quitting = true;
+  if (!appServer) return;
+  event.preventDefault();
   // Save a final backup and close the database cleanly before exiting.
   appServer
     .close()
@@ -121,17 +123,31 @@ app.on("before-quit", (event) => {
 app.whenReady().then(async () => {
   buildMenu();
   try {
-    const { startAppServer } = await import(pathToFileURL(path.join(__dirname, "app-server.mjs")).href);
-    appServer = await startAppServer({
-      appDir: __dirname,
-      dataDir: path.join(app.getPath("userData"), "data"),
-      port: PORT,
-      desktopOptions: {
-        openExternal: url => shell.openExternal(url),
-        chooseFolder: async () => { const result = await dialog.showOpenDialog({ title: "اختر مجلد الفلاش للنسخ اليومية", properties: ["openDirectory", "createDirectory"] }); return result.canceled ? null : result.filePaths[0]; },
-        seal: text => { if (!safeStorage.isEncryptionAvailable()) throw new Error("حماية حساب Google غير متاحة على هذا الجهاز"); return safeStorage.encryptString(text).toString("base64"); },
-        unseal: text => safeStorage.decryptString(Buffer.from(text, "base64")),
-        restart: () => { app.relaunch(); app.quit(); },
+    await launchDesktop({
+      createWindow,
+      isClosing: () => quitting,
+      startServer: async () => {
+        const { startAppServer } = await import(pathToFileURL(path.join(__dirname, "app-server.mjs")).href);
+        return startAppServer({
+          appDir: __dirname,
+          dataDir: path.join(app.getPath("userData"), "data"),
+          port: PORT,
+          desktopOptions: {
+            openExternal: url => shell.openExternal(url),
+            chooseFolder: async () => { const result = await dialog.showOpenDialog({ title: "اختر مجلد الفلاش للنسخ اليومية", properties: ["openDirectory", "createDirectory"] }); return result.canceled ? null : result.filePaths[0]; },
+            seal: text => { if (!safeStorage.isEncryptionAvailable()) throw new Error("حماية حساب Google غير متاحة على هذا الجهاز"); return safeStorage.encryptString(text).toString("base64"); },
+            unseal: text => safeStorage.decryptString(Buffer.from(text, "base64")),
+            restart: () => { app.relaunch(); app.quit(); },
+          },
+        });
+      },
+      connect: async (win, server) => {
+        appServer = server;
+        if (server.restored) {
+          await win.webContents.session.clearStorageData({ storages: ["indexdb", "localstorage", "cachestorage", "serviceworkers"] });
+          server.cacheCleared();
+        }
+        if (!quitting && !win.isDestroyed()) await win.loadURL(server.url);
       },
     });
   } catch (error) {
@@ -145,5 +161,4 @@ app.whenReady().then(async () => {
     app.exit(1);
     return;
   }
-  await createWindow();
 });
