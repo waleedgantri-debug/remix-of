@@ -152,6 +152,7 @@ export async function startBackend({ dataDir, schemaDir, publicUrl, log = consol
   const serviceClaims = { role: "service_role" };
   const jobs = [];
   const runJob = async (name, sql) => {
+    if (fs.existsSync(path.join(dataDir,"pending-delete.json"))) return;
     try {
       await db.asRole(serviceClaims, (tx) => tx.query(sql));
     } catch (error) {

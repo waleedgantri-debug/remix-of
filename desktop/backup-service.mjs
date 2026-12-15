@@ -37,7 +37,34 @@ export class DesktopBackups {
     const query=new URLSearchParams({client_id:clientId,redirect_uri:redirect,response_type:'code',scope:'https://www.googleapis.com/auth/drive.file',access_type:'offline',prompt:'consent',state,code_challenge:challenge,code_challenge_method:'S256'});await this.openExternal('https://accounts.google.com/o/oauth2/v2/auth?'+query);return {ok:true};}
   async folder(){if(this.settings.folderId)return this.settings.folderId;const r=await this.drive('https://www.googleapis.com/drive/v3/files',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:'Mazaya-Backups',mimeType:'application/vnd.google-apps.folder',appProperties:{mazaya:'backup-folder'}})});const v=await r.json();this.settings.folderId=v.id;this.save();return v.id;}
   async cloudList(){if(!this.settings.token||!this.settings.folderId)return [];let files=[],pageToken;do{const query=new URLSearchParams({q:`'${this.settings.folderId}' in parents and trashed = false and appProperties has { key='mazaya' and value='backup-v1' }`,fields:'nextPageToken,files(id,name,size,createdTime)',orderBy:'createdTime desc',pageSize:'100',...(pageToken?{pageToken}:{})});const r=await this.drive('https://www.googleapis.com/drive/v3/files?'+query);const v=await r.json();files.push(...v.files);pageToken=v.nextPageToken;}while(pageToken);return files;}
-  async upload(){if(this.uploadRunning)throw new Error('الرفع قيد التنفيذ');this.uploadRunning=true;try{const folder=await this.folder(),b=await this.make('drive');const metadata={name:b.name,parents:[folder],appProperties:{mazaya:'backup-v1',sha256:hash(b.bytes)}};const r=await this.drive('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable',{method:'POST',headers:{'content-type':'application/json','X-Upload-Content-Type':'application/octet-stream','X-Upload-Content-Length':String(b.bytes.length)},body:JSON.stringify(metadata)});const url=r.headers.get('location');if(!url||new URL(url).hostname!=='www.googleapis.com')throw new Error('تعذّر بدء الرفع');const done=await this.drive(url,{method:'PUT',headers:{'content-type':'application/octet-stream'},body:b.bytes,signal:AbortSignal.timeout(10*60_000)});const uploaded=await done.json();if(!uploaded.id)throw new Error('لم يتم تأكيد الرفع');const verify=await this.drive(`https://www.googleapis.com/drive/v3/files/${uploaded.id}?fields=id,size`);const v=await verify.json();if(Number(v.size)!==b.bytes.length)throw new Error('حجم النسخة المرفوعة غير مطابق');this.settings.lastUpload=Date.now();this.save();this.lastError=null;const files=await this.cloudList();for(const file of files.slice(this.settings.retention||8)){await this.drive(`https://www.googleapis.com/drive/v3/files/${file.id}`,{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({trashed:true})});}return {ok:true};}finally{this.uploadRunning=false;}}
+  async fingerprint(){
+    const tables=[...this.backend.db.tables.keys()].sort();
+    const rows=await this.backend.db.system(async tx=>{
+      const values=[];
+      for(const table of tables){
+        const name='"'+table.replaceAll('"','""')+'"';
+        const result=await tx.query(`SELECT coalesce(md5(string_agg(row_data, ',' ORDER BY row_data)),'empty') AS digest FROM (SELECT to_jsonb(t)::text AS row_data FROM public.${name} t) rows`);
+        values.push([table,result.rows[0]?.digest]);
+      }
+      const users=await tx.query("SELECT coalesce(md5(string_agg(row_data, ',' ORDER BY row_data)),'empty') AS digest FROM (SELECT (to_jsonb(t)-'last_sign_in_at'-'updated_at')::text AS row_data FROM auth.users t) rows");
+      values.push(['accounts',users.rows[0]?.digest]);
+      return values;
+    });
+    const media=['files','brand'].map(root=>[root,collect(path.join(this.dataDir,root)).map(({path,sha256})=>({path,sha256})).sort((a,b)=>a.path.localeCompare(b.path))]);
+    return hash(JSON.stringify({rows,media}));
+  }
+  async verifyResetBackup(){
+    const message='ارفع نسخة من النسخ الاحتياطية على Google Drive، بعدها احذف';
+    const saved=this.settings.confirmedResetBackup;
+    if(!saved||!this.settings.token||saved.fingerprint!==await this.fingerprint())throw new Error(message);
+    try{
+      const res=await this.drive(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(saved.id)}?fields=id,size,trashed,appProperties`);
+      const file=await res.json();
+      if(file.id!==saved.id||file.trashed||Number(file.size)!==saved.size||file.appProperties?.sha256!==saved.sha256)throw new Error(message);
+    }catch{throw new Error(message+'؛ يلزم اتصال للتأكد من النسخة المرفوعة');}
+    return saved;
+  }
+  async upload(){if(this.uploadRunning)throw new Error('الرفع قيد التنفيذ');this.uploadRunning=true;try{const fingerprint=await this.fingerprint(),folder=await this.folder(),b=await this.make('drive');const metadata={name:b.name,parents:[folder],appProperties:{mazaya:'backup-v1',sha256:hash(b.bytes)}};const r=await this.drive('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable',{method:'POST',headers:{'content-type':'application/json','X-Upload-Content-Type':'application/octet-stream','X-Upload-Content-Length':String(b.bytes.length)},body:JSON.stringify(metadata)});const url=r.headers.get('location');if(!url||new URL(url).hostname!=='www.googleapis.com')throw new Error('تعذّر بدء الرفع');const done=await this.drive(url,{method:'PUT',headers:{'content-type':'application/octet-stream'},body:b.bytes,signal:AbortSignal.timeout(10*60_000)});const uploaded=await done.json();if(!uploaded.id)throw new Error('لم يتم تأكيد الرفع');const verify=await this.drive(`https://www.googleapis.com/drive/v3/files/${uploaded.id}?fields=id,size`);const v=await verify.json();if(Number(v.size)!==b.bytes.length)throw new Error('حجم النسخة المرفوعة غير مطابق');this.settings.confirmedResetBackup={id:uploaded.id,size:b.bytes.length,sha256:hash(b.bytes),fingerprint};this.settings.lastUpload=Date.now();this.save();this.lastError=null;const files=await this.cloudList();for(const file of files.slice(this.settings.retention||8)){await this.drive(`https://www.googleapis.com/drive/v3/files/${file.id}`,{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({trashed:true})});}return {ok:true};}finally{this.uploadRunning=false;}}
   async prepareRestore(bytes){const current=await this.make('before-restore');if(!current)throw new Error('تعذّر حماية البيانات الحالية');const staged=path.join(this.dataDir,'restore-validated-'+stamp());await stageRestore(bytes,staged);atomic(path.join(this.dataDir,'pending-restore.mzy'),bytes);return {ok:true,restartRequired:true};}
   async handle(request){const url=new URL(request.url);const action=url.pathname.replace('/__desktop/','');if(action==='available'&&request.method==='GET')return Response.json({desktop:true,resetPending:fs.existsSync(path.join(this.dataDir,'pending-delete.json'))});
     const claims=this.backend.resolveClaims(request);if(claims.error||!claims.sub||claims.role!=='authenticated')return Response.json({error:'سجّل الدخول أولاً'},{status:401});
@@ -47,7 +74,7 @@ export class DesktopBackups {
       if(action==='delete-data'){
         if(this.uploadRunning||fs.existsSync(path.join(this.dataDir,'pending-restore.mzy')))throw new Error('أكمل الرفع أو الاسترجاع أولاً');
         const {confirmation}=await request.json();
-        return Response.json(await prepareFullReset({backend:this.backend,claims,confirmation,dataDir:this.dataDir,makeBackup:reason=>this.make(reason)}));
+        return Response.json(await prepareFullReset({backend:this.backend,claims,confirmation,dataDir:this.dataDir,makeBackup:reason=>this.make(reason),verifyCloudBackup:()=>this.verifyResetBackup()}));
       }
       if(action==='export'){const b=await this.make();return new Response(b.bytes,{headers:{'content-type':'application/octet-stream','content-disposition':`attachment; filename="${b.name}"`}});}
       if(action==='restore'){if(Number(request.headers.get('content-length')||0)>1024*1024*1024)throw new Error('النسخة كبيرة جداً');return Response.json(await this.prepareRestore(Buffer.from(await request.arrayBuffer())));}
@@ -57,7 +84,7 @@ export class DesktopBackups {
       if(action==='cloud-list')return Response.json({files:await this.cloudList()});
       if(action==='cloud-restore'){const {id}=await request.json();const files=await this.cloudList();if(!files.some(f=>f.id===id))throw new Error('نسخة غير متوفرة');const res=await this.drive(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}?alt=media`);return Response.json(await this.prepareRestore(Buffer.from(await res.arrayBuffer())));}
       if(action==='connect'){const {clientId,clientSecret}=await request.json();return Response.json(await this.connect(String(clientId),clientSecret));}
-      if(action==='disconnect'){delete this.settings.token;delete this.settings.clientSecret;delete this.settings.folderId;this.save();return Response.json({ok:true});}
+      if(action==='disconnect'){delete this.settings.confirmedResetBackup;delete this.settings.token;delete this.settings.clientSecret;delete this.settings.folderId;this.save();return Response.json({ok:true});}
       if(action==='preferences'){const data=await request.json();if(typeof data.weekly==='boolean')this.settings.weekly=data.weekly;if(Number.isInteger(data.retention)&&data.retention>=4&&data.retention<=52)this.settings.retention=data.retention;if(data.clearUsb)this.settings.usbDir=null;this.save();return Response.json({ok:true});}
       return new Response(null,{status:404});
     }catch(e){this.lastError=e.message;return Response.json({error:e.message},{status:400});}}
