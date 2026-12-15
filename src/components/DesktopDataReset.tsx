@@ -17,7 +17,7 @@ export function DesktopDataReset() {
     void fetch('/__desktop/available').then(async response => {
       if (response.ok && response.headers.get('content-type')?.includes('application/json')) {
         const value = await response.json();
-        if (active) setDesktop(value.desktop === true);
+        if (active) { setDesktop(value.desktop === true); setPrepared(value.resetPending === true); }
       }
     }).catch(() => {});
     return () => { active = false; };

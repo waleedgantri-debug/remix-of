@@ -23,6 +23,7 @@ async def main():
         context = await browser.new_context(viewport={"width": 1280, "height": 1800})
         external = []
         context.on("request", lambda r: (not r.url.startswith(BASE) and not r.url.startswith(("data:", "blob:"))) and external.append(r.url))
+        await context.add_init_script("window.__printCount=0;window.print=()=>{window.__printCount++}")
         page = await context.new_page()
         page.on("pageerror", lambda e: print("PAGEERROR:", e))
         page.on("console", lambda m: m.type == "error" and print("CONSOLE ERROR:", m.text[:300]))
@@ -44,6 +45,10 @@ async def main():
             await expect(page.get_by_text("الكاشير: الكاشير", exact=True)).to_be_visible()
             await expect(page.get_by_text("محمد علي").first).to_be_visible()
             await page.screenshot(path=str(SHOTS / "invoice.png"))
+            await page.wait_for_function("window.__printCount === 1")
+            await page.wait_for_url(re.compile(r"/invoice/[^?]+$"))
+            await page.get_by_role("button",name="طباعة الفاتورة",exact=True).click()
+            await page.wait_for_function("window.__printCount === 2")
             pdf = await page.pdf(prefer_css_page_size=True)
             (SHOTS / "invoice.pdf").write_bytes(pdf)
             sizes = re.findall(rb"/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]", pdf)

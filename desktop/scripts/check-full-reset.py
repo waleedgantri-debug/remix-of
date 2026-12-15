@@ -36,7 +36,6 @@ async def main():
             await page.wait_for_url(BASE+'/')
             # Already saved invoice: real rendering and immediate dispatch, with printer mocked only.
             await page.goto(BASE+'/orders')
-            link=page.get_by_role('link').filter(has_text='فاتورة محمد').first
             # Get the saved ID from the local database through the manager's UI cache/session, not privileged credentials.
             token=await page.evaluate("() => Object.values(localStorage).map(v=>{try{return JSON.parse(v)}catch{return null}}).find(v=>v?.access_token)?.access_token")
             assert token
@@ -85,6 +84,20 @@ async def main():
             await page.wait_for_url(BASE+'/')
             await page.goto(BASE+'/orders')
             assert await page.get_by_text('فاتورة محمد',exact=False).count()==0
+            token=await page.evaluate("() => Object.values(localStorage).map(v=>{try{return JSON.parse(v)}catch{return null}}).find(v=>v?.access_token)?.access_token")
+            headers={'Authorization':'Bearer '+token,'apikey':'sb_publishable_mutaaliq_desktop_local'}
+            response=await page.request.post(BASE+'/rest/v1/products',headers=headers,data={'name':'صنف جديد','pricing_mode':'per_sqm','unit_price':5,'sort_order':1})
+            assert response.status in (200,201)
+            await page.goto(BASE+'/')
+            await page.get_by_placeholder('09XXXXXXXX').fill('0913333333')
+            await page.get_by_placeholder('اسم الزبون').fill('أول فاتورة جديدة')
+            await page.locator('table select').first.select_option(index=1)
+            await page.get_by_placeholder('الطول (م)').first.fill('2')
+            await page.get_by_placeholder('العرض (م)').first.fill('2')
+            await page.get_by_role('button',name='حفظ وتأكيد الفاتورة').click()
+            await page.wait_for_url('**/invoice/**')
+            await expect(page.get_by_text('أول فاتورة جديدة',exact=True)).to_be_visible()
+            await expect(page.get_by_text('0000001',exact=False).first).to_be_visible()
             await page.screenshot(path=str(SHOTS/'full-reset-empty-orders.png'))
             assert not errors,errors
             print('Full reset OK: valid manager confirmation, safety backup, write freeze, restart to setup, same license, new accounts, old invoice absent; automatic and manual printing each dispatched once')
