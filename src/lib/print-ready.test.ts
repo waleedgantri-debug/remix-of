@@ -1,7 +1,8 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { waitForInvoicePrint } from './print-ready';
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 test('ready invoice requests the next frame immediately without a fixed timeout', async () => {
+  vi.useFakeTimers();
   const frame = vi.fn((callback: FrameRequestCallback) => { callback(0); return 1; });
   vi.stubGlobal('document', { fonts: { ready: Promise.resolve() } });
   vi.stubGlobal('requestAnimationFrame', frame);
