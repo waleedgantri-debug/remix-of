@@ -17,6 +17,7 @@ import { ReasonDialog } from "@/components/ReasonDialog";
 import type { CachedInvoice } from "@/lib/offline-core";
 import { cacheBusinessSettings, cacheInvoice, getCachedBusinessSettings, getCachedInvoice } from "@/lib/offline-db";
 import { subscribeSyncStatus } from "@/lib/offline-sync";
+import { waitForInvoicePrint } from "@/lib/print-ready";
 
 type Product = { id: string; name: string; pricing_mode: "per_sqm" | "per_unit" | "per_meter"; unit_price: number };
 type EditRow = {
@@ -56,6 +57,9 @@ function InvoicePage() {
   const { role } = useAuth();
   const logSms = useServerFn(logSmsSent);
   const invoiceRef = useRef<HTMLDivElement>(null);
+  const printing = useRef(false);
+  const autoPrintedId = useRef<string | null>(null);
+  const [settingsReady, setSettingsReady] = useState(false);
   const [inv, setInv] = useState<Invoice | null>(null);
   const [qr, setQr] = useState("");
   const [settings, setSettings] = useState<Settings | null>({
@@ -118,12 +122,13 @@ function InvoicePage() {
   useEffect(() => {
     let active = true;
     void load();
-    void getCachedBusinessSettings<Settings>().then((cached) => { if (active && cached) setSettings(cached); });
+    void getCachedBusinessSettings<Settings>().then((cached) => { if (active && cached) { setSettings(cached); setSettingsReady(true); } });
     void supabase.from("business_settings").select("*").maybeSingle().then(({ data }) => {
       if (data) {
         if (active) setSettings(data as any);
         void cacheBusinessSettings(data);
       }
+      if (active) setSettingsReady(true);
     });
     const unsubscribe = subscribeSyncStatus(() => {
       void getCachedInvoice(id).then((local) => { if (active && local) setInv(local as Invoice); });
@@ -145,15 +150,19 @@ function InvoicePage() {
   }, [inv, search?.partial]);
 
   useEffect(() => {
-    if (search?.print && inv && settings) {
-      const timer = setTimeout(() => {
+    const root = invoiceRef.current;
+    if (search?.print && inv && settingsReady && qr && root && autoPrintedId.current !== id) {
+      let cancelled = false;
+      void waitForInvoicePrint(root).then(() => {
+        if (cancelled || autoPrintedId.current === id) return;
+        autoPrintedId.current = id;
         window.print();
-        navigate({ to: "/invoice/$id", params: { id }, search: {}, replace: true });
-      }, 600);
-      return () => clearTimeout(timer);
+        void navigate({ to: "/invoice/$id", params: { id }, search: {}, replace: true });
+      });
+      return () => { cancelled = true; };
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [inv, settings, search?.print]);
+  }, [id, inv, settingsReady, qr, search?.print]);
 
   const payAndDeliver = async (movedToNew = false) => {
     if (!inv) return;
@@ -327,9 +336,12 @@ function InvoicePage() {
     }
   };
 
-  const printA5Invoice = () => {
-    if (!invoiceRef.current) return;
-    window.print();
+  const printA5Invoice = async () => {
+    const root = invoiceRef.current;
+    if (!root || printing.current) return;
+    printing.current = true;
+    try { await waitForInvoicePrint(root); window.print(); }
+    finally { printing.current = false; }
   };
 
   const downloadInvoiceImage = async () => {

@@ -80,7 +80,10 @@ async function createWindow() {
   };
   win.webContents.on("did-finish-load", frame);
   win.once("ready-to-show", () => { frame(); win.show(); });
-  if (appServer.restored) await win.webContents.session.clearStorageData({ storages: ["indexdb", "localstorage", "cachestorage", "serviceworkers"] });
+  if (appServer.restored) {
+    await win.webContents.session.clearStorageData({ storages: ["indexdb", "localstorage", "cachestorage", "serviceworkers"] });
+    appServer.cacheCleared();
+  }
   win.loadURL(appServer.url);
   return win;
 }

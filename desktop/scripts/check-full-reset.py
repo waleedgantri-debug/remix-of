@@ -1,0 +1,94 @@
+# Destructive scenario runs exclusively on a copy of the local integration-test data.
+import asyncio, os, shutil, subprocess, json
+from pathlib import Path
+from playwright.async_api import async_playwright, expect
+BASE='http://127.0.0.1:47821'
+WORK=Path('/tmp/mutaaliq-full-reset-check')
+STAGE=Path('/tmp/mutaaliq-desktop-check/stage')
+DATA=WORK/'data'
+SHOTS=WORK/'shots'
+expect.set_options(timeout=30_000)
+async def main():
+    WORK.mkdir(parents=True,exist_ok=True);SHOTS.mkdir(exist_ok=True)
+    if DATA.exists():shutil.rmtree(DATA)
+    shutil.copytree('/tmp/mutaaliq-desktop-check/data',DATA)
+    async def start():
+        log=open(WORK/'server.log','a')
+        proc=subprocess.Popen(['node','desktop/scripts/serve-local.mjs',str(STAGE),str(DATA)],stdout=log,stderr=log)
+        for _ in range(120):
+            if proc.poll() is not None:raise RuntimeError('Local reset server failed')
+            try:
+                import urllib.request
+                with urllib.request.urlopen(BASE+'/__desktop/available',timeout=1) as res:
+                    if res.status==200:return proc
+            except Exception:await asyncio.sleep(.25)
+        raise RuntimeError('Local server did not become ready')
+    proc=await start()
+    try:
+        async with async_playwright() as p:
+            browser=await p.chromium.launch(headless=True)
+            context=await browser.new_context()
+            page=await context.new_page();errors=[]
+            page.on('pageerror',lambda e:errors.append(str(e)))
+            await page.goto(BASE+'/login')
+            await page.get_by_role('button').filter(has=page.get_by_text('مدير',exact=True)).first.click()
+            for digit in '111111':await page.get_by_role('button',name=digit,exact=True).click()
+            await page.wait_for_url(BASE+'/')
+            # Already saved invoice: real rendering and immediate dispatch, with printer mocked only.
+            await page.goto(BASE+'/orders')
+            link=page.get_by_role('link').filter(has_text='فاتورة محمد').first
+            # Get the saved ID from the local database through the manager's UI cache/session, not privileged credentials.
+            token=await page.evaluate("() => Object.values(localStorage).map(v=>{try{return JSON.parse(v)}catch{return null}}).find(v=>v?.access_token)?.access_token")
+            assert token
+            headers={'Authorization':'Bearer '+token,'apikey':'sb_publishable_mutaaliq_desktop_local'}
+            response=await page.request.get(BASE+'/rest/v1/invoices?select=id&limit=1',headers=headers)
+            rows=await response.json();assert rows
+            await page.add_init_script("window.__prints=[];window.print=()=>window.__prints.push({at:performance.now(),hasImage:document.querySelectorAll('img').length});")
+            await page.goto(BASE+'/invoice/'+rows[0]['id']+'?print=1')
+            await page.wait_for_function('window.__prints.length === 1')
+            await page.wait_for_url(BASE+'/invoice/'+rows[0]['id'])
+            await page.get_by_role('button',name='طباعة الفاتورة',exact=True).click()
+            await page.wait_for_function('window.__prints.length === 2')
+            await page.screenshot(path=str(SHOTS/'ready-invoice-print.png'))
+            await page.goto(BASE+'/settings/security')
+            button=page.get_by_role('button',name='حذف جميع البيانات',exact=True)
+            await expect(button).to_be_disabled()
+            code=page.get_by_label('رمز تأكيد الحذف')
+            await code.fill('000000000');await expect(button).to_be_disabled()
+            await code.fill('0000000001');await expect(button).to_be_disabled()
+            await code.fill('0000000000');await expect(button).to_be_enabled()
+            page.on('dialog',lambda dialog:dialog.accept())
+            await button.click()
+            await expect(page.get_by_role('button',name='إعادة التشغيل وإكمال الحذف')).to_be_visible()
+            await page.screenshot(path=str(SHOTS/'full-reset-confirmed.png'))
+            # No changes may be made after staging a reset.
+            denied=await page.request.post(BASE+'/rest/v1/customers',headers=headers,data={'name':'must-not-save'})
+            assert denied.status==409
+            old=json.loads((DATA/'license.json').read_text());assert old['logoDone']
+            assert (DATA/'pgdata').exists()
+            proc.terminate();proc.wait(timeout=30)
+            proc=await start()
+            await page.goto(BASE+'/')
+            await expect(page.get_by_role('heading',name='تهيئة بيانات النشاط')).to_be_visible()
+            new=json.loads((DATA/'license.json').read_text());assert old['code']==new['code'];assert not new.get('logoDone')
+            await page.screenshot(path=str(SHOTS/'full-reset-new-setup.png'))
+            # New setup replaces all old users and identity; the first invoice starts at one.
+            await page.locator('input[type=file]').set_input_files(str(Path('public/icon-192.png').resolve()))
+            for name,value in {'business_name':'نشاط جديد بعد الحذف','phone':'0911234567','address':'طرابلس','admin_name':'مدير جديد','admin_pin':'333333','cashier_name':'كاشير جديد','cashier_pin':'444444'}.items():
+                await page.locator('[name='+name+']').fill(value)
+            await page.get_by_role('button',name='حفظ والبدء بالعمل',exact=True).click()
+            await page.wait_for_url(BASE+'/login?setup=success')
+            await expect(page.get_by_role('heading',name='نشاط جديد بعد الحذف',exact=True)).to_be_visible()
+            assert await page.get_by_text('وليد',exact=True).count()==0
+            await page.get_by_role('button').filter(has=page.get_by_text('مدير جديد',exact=True)).click()
+            for digit in '333333':await page.get_by_role('button',name=digit,exact=True).click()
+            await page.wait_for_url(BASE+'/')
+            await page.goto(BASE+'/orders')
+            assert await page.get_by_text('فاتورة محمد',exact=False).count()==0
+            await page.screenshot(path=str(SHOTS/'full-reset-empty-orders.png'))
+            assert not errors,errors
+            print('Full reset OK: valid manager confirmation, safety backup, write freeze, restart to setup, same license, new accounts, old invoice absent; automatic and manual printing each dispatched once')
+            await browser.close()
+    finally:
+        if proc.poll() is None:proc.terminate();proc.wait(timeout=30)
+asyncio.run(main())

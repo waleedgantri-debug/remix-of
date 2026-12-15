@@ -7,6 +7,7 @@ import zlib from 'node:zlib';
 import { promisify } from 'node:util';
 import { DRIVE_CLIENT_ID } from './drive-config.mjs';
 import { openPglite } from './backend/db.mjs';
+import { prepareFullReset } from './data-reset.mjs';
 const gzip=promisify(zlib.gzip),gunzip=promisify(zlib.gunzip);
 const WEEK=7*24*60*60*1000;
 export const weekDue=(last,now=Date.now())=>!last||now-last>=WEEK;
@@ -43,6 +44,11 @@ export class DesktopBackups {
     const manager=await this.backend.db.asRole(claims,tx=>tx.query("SELECT public.has_role(auth.uid(),'admin') AS ok"));if(!manager.rows[0]?.ok)return Response.json({error:'للـمدير فقط'},{status:403});
     if(request.method!=='POST'&&action!=='status')return new Response(null,{status:405});
     try{if(action==='status')return Response.json({desktop:true,connected:Boolean(this.settings.token),weekly:this.settings.weekly,retention:this.settings.retention||8,lastDay:this.settings.lastDay,lastUpload:this.settings.lastUpload,usbSelected:Boolean(this.settings.usbDir),lastError:this.lastError,uploading:this.uploadRunning,files:this.list(),clientId:this.settings.clientId||DRIVE_CLIENT_ID});
+      if(action==='delete-data'){
+        if(this.uploadRunning||fs.existsSync(path.join(this.dataDir,'pending-restore.mzy')))throw new Error('أكمل الرفع أو الاسترجاع أولاً');
+        const {confirmation}=await request.json();
+        return Response.json(await prepareFullReset({backend:this.backend,claims,confirmation,dataDir:this.dataDir,makeBackup:reason=>this.make(reason)}));
+      }
       if(action==='export'){const b=await this.make();return new Response(b.bytes,{headers:{'content-type':'application/octet-stream','content-disposition':`attachment; filename="${b.name}"`}});}
       if(action==='restore'){if(Number(request.headers.get('content-length')||0)>1024*1024*1024)throw new Error('النسخة كبيرة جداً');return Response.json(await this.prepareRestore(Buffer.from(await request.arrayBuffer())));}
       if(action==='restart'){if(!this.restart)throw new Error('أغلق التطبيق وأعد فتحه');setTimeout(()=>this.restart(),500);return Response.json({ok:true});}

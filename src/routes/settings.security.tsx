@@ -8,6 +8,7 @@ import { useAuth } from "@/lib/auth";
 import { listUsers, updateUserCredentials } from "@/lib/users.functions";
 import { loginPinSchema } from "@/lib/access-rules";
 import { Button } from "@/components/ui/button";
+import { DesktopDataReset } from "@/components/DesktopDataReset";
 
 export const Route = createFileRoute("/settings/security")({
   component: SecuritySettings,
@@ -81,5 +82,6 @@ function SecuritySettings() {
     {accounts.isError && <div className="py-6"><p className="mb-3 text-destructive">تعذّر جلب الحسابات</p><Button variant="outline" onClick={() => void accounts.refetch()}>إعادة المحاولة</Button></div>}
     {accounts.data?.map((account) => <CredentialForm key={account.user_id} account={account} />)}
     {accounts.data?.length === 0 && <p className="py-6 text-muted-foreground">لا توجد حسابات.</p>}
+    <DesktopDataReset />
   </div>;
 }

@@ -10,6 +10,7 @@ import { License } from "./license.mjs";
 import { licensePage, logoPage, setupSuccessPage } from "./onboarding.mjs";
 import { saveSetup } from "./setup.mjs";
 import { DesktopBackups, applyPendingRestore } from "./backup-service.mjs";
+import { applyPendingReset } from "./data-reset.mjs";
 
 // The desktop database is on this computer, so the app must never wait for an internet connection.
 const ALWAYS_ONLINE = "<script>try{Object.defineProperty(Navigator.prototype,\"onLine\",{configurable:true,get:function(){return true}})}catch(e){}</script>";
@@ -48,8 +49,14 @@ function fileResponse(file, immutable) {
 export async function startAppServer({ appDir, dataDir, port, log = console, desktopOptions = {} }) {
   const host = `127.0.0.1:${port}`;
   const publicUrl = `http://${host}`;
-  const restored = await applyPendingRestore(dataDir);
+  const reset = applyPendingReset(dataDir);
+  const restored = reset || await applyPendingRestore(dataDir);
   const backend = await startBackend({ dataDir, schemaDir: path.join(appDir, "schema"), publicUrl, log });
+
+  if (reset && !await backend.backupNow("after-delete")) {
+    await backend.close();
+    throw new Error("تعذّر حفظ نسخة البداية الجديدة؛ أعد فتح المنظومة");
+  }
 
   // The app's server code reads these, exactly as it does when hosted.
   process.env.SUPABASE_URL = publicUrl;
@@ -107,6 +114,7 @@ export async function startAppServer({ appDir, dataDir, port, log = console, des
     const gate = license.gate();
     if (gate && isPage) return html(gate === "logo" ? logoPage() : licensePage(license.status()));
     if (gate && !p.startsWith("/assets/") && request.headers.get("apikey") !== backend.serviceKey) return new Response("License required", { status: 402 });
+    if (fs.existsSync(path.join(dataDir,"pending-delete.json")) && request.method !== "GET" && !["/__desktop/restart"].includes(p)) return Response.json({error:"الحذف جاهز؛ أعد تشغيل المنظومة قبل أي تغيير"},{status:409});
     if (p.startsWith("/__desktop/")) return backups.handle(request);
     const backendResponse = await backend.handle(request);
     if (backendResponse) return backendResponse;
@@ -172,7 +180,8 @@ export async function startAppServer({ appDir, dataDir, port, log = console, des
     url: `${publicUrl}/`,
     backend,
     license,
-    restored,
+    restored: restored || fs.existsSync(path.join(dataDir,"cache-reset-pending")),
+    cacheCleared() { fs.rmSync(path.join(dataDir,"cache-reset-pending"),{force:true}); },
     async close() {
       backups.close();
       await new Promise((resolve) => server.close(() => resolve()));
