@@ -31,7 +31,7 @@ jobs:
         run: bun install --cwd desktop
 
       - name: Verify Google backups and direct A5 invoice printing
-        run: node --test desktop/tests/backup-rules.test.mjs desktop/tests/printing.test.mjs desktop/tests/data-reset.test.mjs
+        run: node --test desktop/tests/startup.test.mjs desktop/tests/startup-persistence.test.mjs desktop/tests/backup-rules.test.mjs desktop/tests/printing.test.mjs desktop/tests/data-reset.test.mjs
 
       - name: Build and stage the desktop app
         run: node desktop/scripts/build.mjs
@@ -40,6 +40,13 @@ jobs:
 
       - name: Create the Windows installer (.exe)
         run: npx --yes electron-builder@26.18.0 --win nsis --x64 --projectDir "${{ runner.temp }}\stage" --publish never
+
+      - name: Keep a copy of the installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: Mutaaliq-POS-Setup
+          path: ${{ runner.temp }}\stage\release\*.exe
+          if-no-files-found: error
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
