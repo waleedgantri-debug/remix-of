@@ -24,6 +24,7 @@ cp desktop/tests/*.test.mjs "$STAGE/tests/"
 node --test "$STAGE/tests/backup-rules.test.mjs" || STATUS=1
 node --test "$STAGE/tests/printing.test.mjs" || STATUS=1
 node --test "$STAGE/tests/startup.test.mjs" || STATUS=1
+node --test "$STAGE/tests/startup-persistence.test.mjs" || STATUS=1
 node --test "$STAGE/tests/data-reset.test.mjs" || STATUS=1
 for t in desktop/tests/*.py; do
   echo "== $t"

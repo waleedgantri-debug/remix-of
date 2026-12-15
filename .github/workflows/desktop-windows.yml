@@ -31,7 +31,7 @@ jobs:
         run: bun install --cwd desktop
 
       - name: Verify Google backups and direct A5 invoice printing
-        run: node --test desktop/tests/startup.test.mjs desktop/tests/backup-rules.test.mjs desktop/tests/printing.test.mjs desktop/tests/data-reset.test.mjs
+        run: node --test desktop/tests/startup.test.mjs desktop/tests/startup-persistence.test.mjs desktop/tests/backup-rules.test.mjs desktop/tests/printing.test.mjs desktop/tests/data-reset.test.mjs
 
       - name: Build and stage the desktop app
         run: node desktop/scripts/build.mjs
